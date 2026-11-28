@@ -1,0 +1,15 @@
+{
+    "runtime.version": "Lua 5.1",
+    "workspace.library": [
+        "../References/WoW-Addons/types/WowForeverAPI.lua"
+    ],
+    "workspace.checkThirdParty": "Disable",
+    "diagnostics.globals": [
+        "LauringUI",
+        "LibStub"
+    ],
+    "diagnostics.neededFileStatus": {
+        "undefined-field": "Any"
+    },
+    "telemetry.enable": false
+}
