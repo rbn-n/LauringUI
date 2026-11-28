@@ -5,7 +5,6 @@ local GetSpecialization = GetSpecialization or C_SpecializationInfo.GetSpecializ
 local GetSpecializationInfo = GetSpecializationInfo or C_SpecializationInfo.GetSpecializationInfo
 
 local CUSTOM_CLASS_COLORS = CUSTOM_CLASS_COLORS
-local LE_ITEM_QUALITY_POOR, LE_ITEM_QUALITY_COMMON = LE_ITEM_QUALITY_POOR, LE_ITEM_QUALITY_COMMON
 
 -- Deprecated
 do
@@ -91,8 +90,8 @@ for index, value in pairs(qualityColors) do
 	DB.QualityColors[index] = {r = value.r, g = value.g, b = value.b}
 end
 DB.QualityColors[-1] = {r = 0, g = 0, b = 0}
-DB.QualityColors[LE_ITEM_QUALITY_POOR] = {r = .61, g = .61, b = .61}
-DB.QualityColors[LE_ITEM_QUALITY_COMMON] = {r = 0, g = 0, b = 0}
+DB.QualityColors[Enum.ItemQuality.Poor] = {r = .61, g = .61, b = .61}
+DB.QualityColors[Enum.ItemQuality.Common] = {r = 0, g = 0, b = 0}
 
 DB.DebuffHighlightColors = {
 	Magic = {r = 0.2, g = 0.6, b = 1, a = 0.45},

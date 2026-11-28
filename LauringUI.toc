@@ -1,4 +1,4 @@
-## Interface: 50500
+## Interface: 16001
 ## Title: |cff8033b3Lauring|r|cffffffffUI|r
 ## Notes: LauringUI
 ## Author: Lauring
