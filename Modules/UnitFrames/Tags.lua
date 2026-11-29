@@ -7,7 +7,7 @@ local AFK, DND, DEAD, PLAYER_OFFLINE, LEVEL = AFK, DND, DEAD, PLAYER_OFFLINE, LE
 local ALTERNATE_POWER_INDEX = ALTERNATE_POWER_INDEX or 10
 local UnitIsDeadOrGhost, UnitIsConnected, UnitIsTapDenied, UnitIsPlayer = UnitIsDeadOrGhost, UnitIsConnected, UnitIsTapDenied, UnitIsPlayer
 local UnitHealth, UnitHealthMax, UnitPower, UnitPowerType = UnitHealth, UnitHealthMax, UnitPower, UnitPowerType
-local UnitClass, UnitReaction, UnitLevel, UnitClassification = UnitClass, UnitReaction, UnitLevel, UnitClassification
+local UnitLevel, UnitClassification = UnitLevel, UnitClassification
 local UnitIsAFK, UnitIsDND, UnitIsDead, UnitIsGhost = UnitIsAFK, UnitIsDND, UnitIsDead, UnitIsGhost
 local GetCreatureDifficultyColor = GetCreatureDifficultyColor
 local GetSpellInfo, UnitIsFeignDeath = GetSpellInfo, UnitIsFeignDeath
@@ -103,18 +103,10 @@ end
 oUF.Tags.Events["VariousMP"] = "UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER"
 
 oUF.Tags.Methods["color"] = function(unit)
-	local class = select(2, UnitClass(unit))
-	local reaction = UnitReaction(unit, "player")
-
 	if UnitIsTapDenied(unit) then
-		return Core.HexRGB(oUF.colors.tapped)
-	elseif UnitIsPlayer(unit) then
-		return Core.HexRGB(oUF.colors.class[class])
-	elseif reaction then
-		return Core.HexRGB(oUF.colors.reaction[reaction])
-	else
-		return Core.HexRGB(1, 1, 1)
+		return oUF.colors.tapped:GenerateHexColorMarkup()
 	end
+	return Core.GetUnitFrameColor(unit, oUF.colors):GenerateHexColorMarkup()
 end
 oUF.Tags.Events["color"] = "UNIT_HEALTH_FREQUENT UNIT_MAXHEALTH UNIT_NAME_UPDATE UNIT_FACTION UNIT_CONNECTION PLAYER_FLAGS_CHANGED"
 

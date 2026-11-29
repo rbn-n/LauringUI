@@ -1,6 +1,5 @@
 local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
-local oUF = ns.oUF
 
 local module = Core:RegisterModule("Maps")
 
@@ -119,9 +118,14 @@ function module:HandleTracking()
 	end)
 end
 
+local volumeCurve = C_CurveUtil.CreateColorCurve()
+volumeCurve:SetType(Enum.LuaCurveType.Linear)
+volumeCurve:AddPoint(0, CreateColor(1, 1, 1))
+volumeCurve:AddPoint(50, CreateColor(1, .8, 0))
+volumeCurve:AddPoint(100, CreateColor(1, 0, 0))
+
 local function GetVolumeColor(cur)
-	local r, g, b = oUF:RGBColorGradient(cur, 100, 1, 1, 1, 1, .8, 0, 1, 0, 0)
-	return r, g, b
+	return volumeCurve:Evaluate(Clamp(cur, 0, 100)):GetRGB()
 end
 
 local function GetCurrentVolume()

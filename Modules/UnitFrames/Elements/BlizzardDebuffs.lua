@@ -51,8 +51,8 @@ function UF:BlizzardDebuffs_UpdateButton(debuffIndex, aura)
 
 	if button.bg then
 		if aura.isDebuff then
-			local color = oUF.colors.debuff[aura.debuffType] or oUF.colors.debuff.none
-			button.bg:SetBackdropBorderColor(color[1], color[2], color[3])
+			local color = oUF.colors.dispel[aura.debuffType] or oUF.colors.dispel.none
+			button.bg:SetBackdropBorderColor(color:GetRGB())
 		else
 			button.bg:SetBackdropBorderColor(0, 0, 0)
 		end

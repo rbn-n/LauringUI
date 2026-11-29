@@ -1,6 +1,5 @@
 local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
-local oUF = ns.oUF
 
 local module = Core:GetModule("Infobar")
 local info = module:RegisterInfobar("Dura", Config.Infobar.DurabilityPosition)
@@ -53,9 +52,8 @@ local function UpdateAllSlots()
 	return numSlots
 end
 
-local function getDurabilityColor(cur, max)
-	local r, g, b = oUF:RGBColorGradient(cur, max, 1, 0, 0, 1, 1, 0, 0, 1, 0)
-	return r, g, b
+local function getDurabilityColor(percent)
+	return Core.RedYellowGreenCurve:Evaluate(percent / 100):GetRGB()
 end
 
 info.eventList = {
@@ -68,7 +66,7 @@ info.onEvent = function(self, event)
 	end
 
 	if UpdateAllSlots() > 0 then
-		local r, g, b = getDurabilityColor(floor(localSlots[1][3]*100), 100)
+		local r, g, b = getDurabilityColor(floor(localSlots[1][3]*100))
 		self.text:SetFormattedText("%s%%|r"..L["D"], Core.HexRGB(r, g, b)..floor(localSlots[1][3]*100))
 	else
 		self.text:SetText(L["D"]..": "..DB.MyColor..NONE)
@@ -104,7 +102,7 @@ info.onEnter = function(self)
 			local slot = localSlots[i][1]
 			local cur = floor(localSlots[i][3]*100)
 			local slotIcon = localSlots[i][4]
-			GameTooltip:AddDoubleLine(slotIcon..localSlots[i][2], cur.."%", 1,1,1, getDurabilityColor(cur, 100))
+			GameTooltip:AddDoubleLine(slotIcon..localSlots[i][2], cur.."%", 1,1,1, getDurabilityColor(cur))
 
 			Core.ScanTip:SetOwner(UIParent, "ANCHOR_NONE")
 			totalCost = totalCost + select(3, Core.ScanTip:SetInventoryItem("player", slot))

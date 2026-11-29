@@ -1,0 +1,2629 @@
+diff --git a/elements/additionalpower.lua b/elements/additionalpower.lua
+index b775ded..8fbaa52 100644
+--- a/elements/additionalpower.lua
++++ b/elements/additionalpower.lua
+@@ -2,6 +2,5 @@
+ # Element: Additional Power Bar
+ 
+-Handles the visibility and updating of a status bar that displays the player's additional power, such as Mana for
+-Balance druids.
++Handles the visibility and updating of a status bar that displays the player's additional power, such as Mana for druids.
+ 
+ ## Widget
+@@ -19,16 +18,16 @@ A default texture will be applied if the widget is a StatusBar and doesn't have
+ ## Options
+ 
+-.frequentUpdates - Indicates whether to use UNIT_POWER_FREQUENT instead UNIT_POWER_UPDATE to update the bar (boolean)
+-.displayPairs    - Use to override display pairs. (table)
+-.smoothGradient  - 9 color values to be used with the .colorSmooth option (table)
++.frequentUpdates                  - Indicates whether to use UNIT_POWER_FREQUENT instead UNIT_POWER_UPDATE to update the
++                                    bar (boolean)
++.smoothGradient                   - 9 color values to be used with the .colorSmooth option (table)
+ 
+ The following options are listed by priority. The first check that returns true decides the color of the bar.
+ 
+-.colorPower  - Use `self.colors.power[token]` to color the bar based on the player's additional power type
+-               (boolean)
+-.colorClass  - Use `self.colors.class[class]` to color the bar based on unit class. `class` is defined by the
+-               second return of [UnitClass](http://wowprogramming.com/docs/api/UnitClass.html) (boolean)
+-.colorSmooth - Use `self.colors.smooth` to color the bar with a smooth gradient based on the player's current
+-               additional power percentage (boolean)
++.colorPower        - Use `self.colors.power[token]` to color the bar based on the player's additional power type
++                     (boolean)
++.colorClass        - Use `self.colors.class[class]` to color the bar based on unit class. `class` is defined by the
++                     second return of [UnitClass](http://wowprogramming.com/docs/api/UnitClass.html) (boolean)
++.colorSmooth       - Use `self.colors.smooth` to color the bar with a smooth gradient based on the player's current
++                     additional power percentage (boolean)
+ 
+ ## Sub-Widget Options
+@@ -55,23 +54,19 @@ The following options are listed by priority. The first check that returns true
+ --]]
+ 
++if(select(2, UnitClass('player')) ~= 'DRUID') then return end
++
+ local _, ns = ...
+ local oUF = ns.oUF
+ 
+-local _, playerClass = UnitClass('player')
+-
+--- sourced from FrameXML/AlternatePowerBar.lua
+-local ADDITIONAL_POWER_BAR_NAME = _G.ADDITIONAL_POWER_BAR_NAME or 'MANA'
+-local ADDITIONAL_POWER_BAR_INDEX = _G.ADDITIONAL_POWER_BAR_INDEX or 0
+-local ALT_MANA_BAR_PAIR_DISPLAY_INFO = _G.ALT_MANA_BAR_PAIR_DISPLAY_INFO
+-
+-local function UpdateColor(self, event, unit, powerType)
+-	if(not (unit and UnitIsUnit(unit, 'player') and powerType == ADDITIONAL_POWER_BAR_NAME)) then return end
++local function UpdateColor(self, event, unit, powertype)
++	if(not (unit and unit == 'player') and powertype == 'MANA') then return end
+ 	local element = self.AdditionalPower
+ 
+ 	local r, g, b, t
+ 	if(element.colorPower) then
+-		t = self.colors.power[ADDITIONAL_POWER_BAR_INDEX]
+-	elseif(element.colorClass) then
+-		t = self.colors.class[playerClass]
++		t = self.colors.power[0]
++	elseif(element.colorClass and UnitIsPlayer(unit)) then
++		local _, class = UnitClass(unit)
++		t = self.colors.class[class]
+ 	elseif(element.colorSmooth) then
+ 		r, g, b = self:ColorGradient(element.cur or 1, element.max or 1, unpack(element.smoothGradient or self.colors.smooth))
+@@ -92,21 +87,25 @@ local function UpdateColor(self, event, unit, powerType)
+ 	end
+ 
+-	--[[ Callback: AdditionalPower:PostUpdateColor(r, g, b)
+-	Called after the element color has been updated.
+-
+-	* self - the AdditionalPower element
+-	* r    - the red component of the used color (number)[0-1]
+-	* g    - the green component of the used color (number)[0-1]
+-	* b    - the blue component of the used color (number)[0-1]
+-	--]]
+ 	if(element.PostUpdateColor) then
+-		element:PostUpdateColor(r, g, b)
++		element:PostUpdateColor(unit, r, g, b)
+ 	end
+ end
+ 
+-local function Update(self, event, unit, powerType)
+-	if(not (unit and UnitIsUnit(unit, 'player') and powerType == ADDITIONAL_POWER_BAR_NAME)) then return end
+-	local element = self.AdditionalPower
++local function ColorPath(self, ...)
++	--[[ Override: AdditionalPower.UpdateColor(self, event, unit, ...)
++	Used to completely override the internal function for updating the widgets' colors.
+ 
++	* self  - the parent object
++	* event - the event triggering the update (string)
++	* unit  - the unit accompanying the event (string)
++	* ...   - the arguments accompanying the event
++	--]]
++	(self.AdditionalPower.UpdateColor or UpdateColor) (self, ...)
++end
++
++local function Update(self, event, unit, powertype)
++	if(not (unit and unit == 'player') and powertype == 'MANA') then return end
++
++	local element = self.AdditionalPower
+ 	--[[ Callback: AdditionalPower:PreUpdate(unit)
+ 	Called before the element has been updated.
+@@ -119,5 +118,7 @@ local function Update(self, event, unit, powerType)
+ 	end
+ 
+-	local cur, max = UnitPower('player', ADDITIONAL_POWER_BAR_INDEX), UnitPowerMax('player', ADDITIONAL_POWER_BAR_INDEX)
++	local cur = UnitPower('player', 0)
++	local max = UnitPowerMax('player', 0)
++
+ 	element:SetMinMaxValues(0, max)
+ 	element:SetValue(cur)
+@@ -126,13 +127,14 @@ local function Update(self, event, unit, powerType)
+ 	element.max = max
+ 
+-	--[[ Callback: AdditionalPower:PostUpdate(cur, max)
++	--[[ Callback: AdditionalPower:PostUpdate(unit, cur, max)
+ 	Called after the element has been updated.
+ 
+ 	* self - the AdditionalPower element
++	* unit - the unit for which the update has been triggered (string)
+ 	* cur  - the current value of the player's additional power (number)
+ 	* max  - the maximum value of the player's additional power (number)
+ 	--]]
+ 	if(element.PostUpdate) then
+-		return element:PostUpdate(cur, max)
++		return element:PostUpdate(unit, cur, max)
+ 	end
+ end
+@@ -147,15 +149,7 @@ local function Path(self, ...)
+ 	* ...   - the arguments accompanying the event
+ 	--]]
+-	(self.AdditionalPower.Override or Update) (self, ...);
++	(self.AdditionalPower.Override or Update) (self, ...)
+ 
+-	--[[ Override: AdditionalPower.UpdateColor(self, event, unit, ...)
+-	Used to completely override the internal function for updating the widgets' colors.
+-
+-	* self  - the parent object
+-	* event - the event triggering the update (string)
+-	* unit  - the unit accompanying the event (string)
+-	* ...   - the arguments accompanying the event
+-	--]]
+-	(self.AdditionalPower.UpdateColor or UpdateColor) (self, ...)
++	ColorPath(self, ...)
+ end
+ 
+@@ -173,6 +167,5 @@ local function ElementEnable(self)
+ 	element:Show()
+ 
+-	element.__isEnabled = true
+-	Path(self, 'ElementEnable', 'player', ADDITIONAL_POWER_BAR_NAME)
++	Path(self, 'ElementEnable', 'player', 'MANA')
+ end
+ 
+@@ -180,49 +173,28 @@ local function ElementDisable(self)
+ 	local element = self.AdditionalPower
+ 
++	if(element.frequentUpdates) then
++		self:RegisterEvent('UNIT_POWER_FREQUENT', Path)
++	else
++		self:RegisterEvent('UNIT_POWER_UPDATE', Path)
++	end
++
+ 	self:UnregisterEvent('UNIT_MAXPOWER', Path)
+-	self:UnregisterEvent('UNIT_POWER_FREQUENT', Path)
+-	self:UnregisterEvent('UNIT_POWER_UPDATE', Path)
+ 
+-	element:Hide()
++	self.AdditionalPower:Hide()
+ 
+-	element.__isEnabled = false
+-	Path(self, 'ElementDisable', 'player', ADDITIONAL_POWER_BAR_NAME)
++	Path(self, 'ElementDisable', 'player', 'MANA')
+ end
+ 
+-local function Visibility(self, event, unit)
+-	local element = self.AdditionalPower
++local function Visibility(self)
+ 	local shouldEnable
+ 
+-	if(not UnitHasVehicleUI('player')) then
+-		if(UnitPowerMax(unit, ADDITIONAL_POWER_BAR_INDEX) ~= 0) then
+-			if(element.displayPairs[playerClass]) then
+-				local powerType = UnitPowerType(unit)
+-				shouldEnable = element.displayPairs[playerClass][powerType]
+-			end
+-		end
++	if((UnitPowerType('player') ~= 0) and (UnitPowerMax('player', 0) ~= 0)) then
++		shouldEnable = true
+ 	end
+ 
+-	local isEnabled = element.__isEnabled
+-
+-	if(shouldEnable and not isEnabled) then
++	if(shouldEnable) then
+ 		ElementEnable(self)
+-
+-		--[[ Callback: AdditionalPower:PostVisibility(isVisible)
+-		Called after the element's visibility has been changed.
+-
+-		* self      - the AdditionalPower element
+-		* isVisible - the current visibility state of the element (boolean)
+-		--]]
+-		if(element.PostVisibility) then
+-			element:PostVisibility(true)
+-		end
+-	elseif(not shouldEnable and (isEnabled or isEnabled == nil)) then
++	else
+ 		ElementDisable(self)
+-
+-		if(element.PostVisibility) then
+-			element:PostVisibility(false)
+-		end
+-	elseif(shouldEnable and isEnabled) then
+-		Path(self, event, unit, ADDITIONAL_POWER_BAR_NAME)
+ 	end
+ end
+@@ -236,45 +208,20 @@ local function VisibilityPath(self, ...)
+ 	* unit  - the unit accompanying the event (string)
+ 	--]]
+-	(self.AdditionalPower.OverrideVisibility or Visibility) (self, ...)
++	return (self.AdditionalPower.OverrideVisibility or Visibility) (self, ...)
+ end
+ 
+ local function ForceUpdate(element)
+-	VisibilityPath(element.__owner, 'ForceUpdate', element.__owner.unit)
+-end
+-
+---[[ Power:SetFrequentUpdates(state, isForced)
+-Used to toggle frequent updates.
+-
+-* self  - the Power element
+-* state - the desired state (boolean)
+-* isForced - forces the event update even if the state wasn't changed (boolean)
+---]]
+-local function SetFrequentUpdates(element, state, isForced)
+-	if(element.frequentUpdates ~= state or isForced) then
+-		element.frequentUpdates = state
+-		if(state) then
+-			element.__owner:UnregisterEvent('UNIT_POWER_UPDATE', Path)
+-			element.__owner:RegisterEvent('UNIT_POWER_FREQUENT', Path)
+-		else
+-			element.__owner:UnregisterEvent('UNIT_POWER_FREQUENT', Path)
+-			element.__owner:RegisterEvent('UNIT_POWER_UPDATE', Path)
+-		end
+-	end
++	return VisibilityPath(element.__owner, 'ForceUpdate', element.__owner.unit)
+ end
+ 
+ local function Enable(self, unit)
+ 	local element = self.AdditionalPower
+-	if(element and UnitIsUnit(unit, 'player')) then
++	if(element and unit == 'player') then
+ 		element.__owner = self
+ 		element.ForceUpdate = ForceUpdate
+-		element.SetFrequentUpdates = SetFrequentUpdates
+ 
+ 		self:RegisterEvent('UNIT_DISPLAYPOWER', VisibilityPath)
+ 
+-		if(not element.displayPairs) then
+-			element.displayPairs = CopyTable(ALT_MANA_BAR_PAIR_DISPLAY_INFO)
+-		end
+-
+-		if(element:IsObjectType('StatusBar') and not (element:GetStatusBarTexture() or element:GetStatusBarAtlas())) then
++		if(element:IsObjectType('StatusBar') and not element:GetStatusBarTexture()) then
+ 			element:SetStatusBarTexture([[Interface\TargetingFrame\UI-StatusBar]])
+ 		end
+@@ -293,3 +240,3 @@ local function Disable(self)
+ end
+ 
+-oUF:AddElement('AdditionalPower', VisibilityPath, Enable, Disable)
++oUF:AddElement('AdditionalPower', VisibilityPath, Enable, Disable)
+\ No newline at end of file
+diff --git a/elements/auras.lua b/elements/auras.lua
+index e856207..3c05764 100644
+--- a/elements/auras.lua
++++ b/elements/auras.lua
+@@ -19,6 +19,4 @@ At least one of the above widgets must be present for the element to work.
+ .disableCooldown    - Disables the cooldown spiral (boolean)
+ .size               - Aura icon size. Defaults to 16 (number)
+-.width              - Aura icon width. Takes priority over `size` (number)
+-.height             - Aura icon height. Takes priority over `size` (number)
+ .onlyShowPlayer     - Shows only auras created by player/vehicle (boolean)
+ .showStealableBuffs - Displays the stealable texture on buffs that can be stolen (boolean)
+@@ -71,4 +69,5 @@ button.isPlayer - indicates if the aura caster is the player or their vehicle (b
+ 
+ local _, ns = ...
++local B, C, L, DB = unpack(ns)
+ local oUF = ns.oUF
+ 
+@@ -77,22 +76,15 @@ local HIDDEN = 0
+ 
+ local function UpdateTooltip(self)
+-	if(GameTooltip:IsForbidden()) then return end
+-
+ 	GameTooltip:SetUnitAura(self:GetParent().__owner.unit, self:GetID(), self.filter)
+ end
+ 
+ local function onEnter(self)
+-	if(GameTooltip:IsForbidden() or not self:IsVisible()) then return end
++	if(not self:IsVisible()) then return end
+ 
+-	-- Avoid parenting GameTooltip to frames with anchoring restrictions,
+-	-- otherwise it'll inherit said restrictions which will cause issues with
+-	-- its further positioning, clamping, etc
+-	GameTooltip:SetOwner(self, self:GetParent().__restricted and 'ANCHOR_CURSOR' or self:GetParent().tooltipAnchor)
++	GameTooltip:SetOwner(self, self:GetParent().tooltipAnchor)
+ 	self:UpdateTooltip()
+ end
+ 
+ local function onLeave()
+-	if(GameTooltip:IsForbidden()) then return end
+-
+ 	GameTooltip:Hide()
+ end
+@@ -154,7 +146,5 @@ end
+ 
+ local function updateIcon(element, unit, index, offset, filter, isDebuff, visible)
+-	local name, texture, count, debuffType, duration, expiration, caster, isStealable,
+-		nameplateShowSelf, spellID, canApply, isBossDebuff, casterIsPlayer, nameplateShowAll,
+-		timeMod, effect1, effect2, effect3 = UnitAura(unit, index, filter)
++	local name, texture, count, debuffType, duration, expiration, caster, isStealable, nameplateShowSelf, spellID, canApply, isBossDebuff, casterIsPlayer, nameplateShowAll, timeMod, effect1, effect2, effect3 = UnitAura(unit, index, filter)
+ 
+ 	if(name) then
+@@ -232,9 +222,8 @@ local function updateIcon(element, unit, index, offset, filter, isDebuff, visibl
+ 
+ 			if(button.icon) then button.icon:SetTexture(texture) end
+-			if(button.count) then button.count:SetText(count > 1 and count) end
++			if(button.count) then button.count:SetText(count > 1 and count or "") end
+ 
+-			local width = element.width or element.size or 16
+-			local height = element.height or element.size or 16
+-			button:SetSize(width, height)
++			local size = element.size or 16
++			button:SetSize(size, size)
+ 
+ 			button:EnableMouse(not element.disableMouse)
+@@ -267,8 +256,6 @@ end
+ 
+ local function SetPosition(element, from, to)
+-	local width = element.width or element.size or 16
+-	local height = element.height or element.size or 16
+-	local sizex = width + (element['spacing-x'] or element.spacing or 0)
+-	local sizey = height + (element['spacing-y'] or element.spacing or 0)
++	local sizex = (element.size or 16) + (element['spacing-x'] or element.spacing or 0)
++	local sizey = (element.size or 16) + (element['spacing-y'] or element.spacing or 0)
+ 	local anchor = element.initialAnchor or 'BOTTOMLEFT'
+ 	local growthx = (element['growth-x'] == 'LEFT' and -1) or 1
+@@ -333,5 +320,5 @@ local function UpdateAuras(self, event, unit)
+ 		local max = auras.numTotal or numBuffs + numDebuffs
+ 
+-		local visibleBuffs = filterIcons(auras, unit, auras.buffFilter or auras.filter or 'HELPFUL', math.min(numBuffs, max), nil, 0, true)
++		local visibleBuffs, hiddenBuffs = filterIcons(auras, unit, auras.buffFilter or auras.filter or 'HELPFUL', math.min(numBuffs, max), nil, 0, true)
+ 
+ 		local hasGap
+@@ -370,5 +357,5 @@ local function UpdateAuras(self, event, unit)
+ 		end
+ 
+-		local visibleDebuffs = filterIcons(auras, unit, auras.debuffFilter or auras.filter or 'HARMFUL', math.min(numDebuffs, max - visibleBuffs), true, visibleBuffs)
++		local visibleDebuffs, hiddenDebuffs = filterIcons(auras, unit, auras.debuffFilter or auras.filter or 'HARMFUL', math.min(numDebuffs, max - visibleBuffs), true, visibleBuffs)
+ 		auras.visibleDebuffs = visibleDebuffs
+ 
+@@ -424,5 +411,5 @@ local function UpdateAuras(self, event, unit)
+ 
+ 		local numBuffs = buffs.num or 32
+-		local visibleBuffs = filterIcons(buffs, unit, buffs.filter or 'HELPFUL', numBuffs)
++		local visibleBuffs, hiddenBuffs = filterIcons(buffs, unit, buffs.filter or 'HELPFUL', numBuffs)
+ 		buffs.visibleBuffs = visibleBuffs
+ 
+@@ -445,5 +432,5 @@ local function UpdateAuras(self, event, unit)
+ 
+ 		local numDebuffs = debuffs.num or 40
+-		local visibleDebuffs = filterIcons(debuffs, unit, debuffs.filter or 'HARMFUL', numDebuffs, true)
++		local visibleDebuffs, hiddenDebuffs = filterIcons(debuffs, unit, debuffs.filter or 'HARMFUL', numDebuffs, true)
+ 		debuffs.visibleDebuffs = visibleDebuffs
+ 
+@@ -498,11 +485,17 @@ local function Enable(self)
+ 		if(buffs) then
+ 			buffs.__owner = self
+-			-- check if there's any anchoring restrictions
+-			buffs.__restricted = not pcall(self.GetCenter, self)
+ 			buffs.ForceUpdate = ForceUpdate
+ 
+ 			buffs.createdIcons = buffs.createdIcons or 0
+ 			buffs.anchoredIcons = 0
+-			buffs.tooltipAnchor = buffs.tooltipAnchor or 'ANCHOR_BOTTOMRIGHT'
++
++			-- Avoid parenting GameTooltip to frames with anchoring restrictions,
++			-- otherwise it'll inherit said restrictions which will cause issues
++			-- with its further positioning, clamping, etc
++			if(not pcall(self.GetCenter, self)) then
++				buffs.tooltipAnchor = 'ANCHOR_CURSOR'
++			else
++				buffs.tooltipAnchor = buffs.tooltipAnchor or 'ANCHOR_BOTTOMRIGHT'
++			end
+ 
+ 			buffs:Show()
+@@ -512,11 +505,17 @@ local function Enable(self)
+ 		if(debuffs) then
+ 			debuffs.__owner = self
+-			-- check if there's any anchoring restrictions
+-			debuffs.__restricted = not pcall(self.GetCenter, self)
+ 			debuffs.ForceUpdate = ForceUpdate
+ 
+ 			debuffs.createdIcons = debuffs.createdIcons or 0
+ 			debuffs.anchoredIcons = 0
+-			debuffs.tooltipAnchor = debuffs.tooltipAnchor or 'ANCHOR_BOTTOMRIGHT'
++
++			-- Avoid parenting GameTooltip to frames with anchoring restrictions,
++			-- otherwise it'll inherit said restrictions which will cause issues
++			-- with its further positioning, clamping, etc
++			if(not pcall(self.GetCenter, self)) then
++				debuffs.tooltipAnchor = 'ANCHOR_CURSOR'
++			else
++				debuffs.tooltipAnchor = debuffs.tooltipAnchor or 'ANCHOR_BOTTOMRIGHT'
++			end
+ 
+ 			debuffs:Show()
+@@ -526,11 +525,17 @@ local function Enable(self)
+ 		if(auras) then
+ 			auras.__owner = self
+-			-- check if there's any anchoring restrictions
+-			auras.__restricted = not pcall(self.GetCenter, self)
+ 			auras.ForceUpdate = ForceUpdate
+ 
+ 			auras.createdIcons = auras.createdIcons or 0
+ 			auras.anchoredIcons = 0
+-			auras.tooltipAnchor = auras.tooltipAnchor or 'ANCHOR_BOTTOMRIGHT'
++
++			-- Avoid parenting GameTooltip to frames with anchoring restrictions,
++			-- otherwise it'll inherit said restrictions which will cause issues
++			-- with its further positioning, clamping, etc
++			if(not pcall(self.GetCenter, self)) then
++				auras.tooltipAnchor = 'ANCHOR_CURSOR'
++			else
++				auras.tooltipAnchor = auras.tooltipAnchor or 'ANCHOR_BOTTOMRIGHT'
++			end
+ 
+ 			auras:Show()
+@@ -551,3 +556,3 @@ local function Disable(self)
+ end
+ 
+-oUF:AddElement('Auras', Update, Enable, Disable)
++oUF:AddElement('Auras', Update, Enable, Disable)
+\ No newline at end of file
+diff --git a/elements/castbar.lua b/elements/castbar.lua
+index 4922484..d47a008 100644
+--- a/elements/castbar.lua
++++ b/elements/castbar.lua
+@@ -107,8 +107,8 @@ local function CastStart(self, event, unit)
+ 	local element = self.Castbar
+ 
+-	local name, _, texture, startTime, endTime, isTradeSkill, castID, notInterruptible, spellID = UnitCastingInfo(unit)
++	local name, text, texture, startTime, endTime, isTradeSkill, castID, notInterruptible, spellID = UnitCastingInfo(unit)
+ 	event = 'UNIT_SPELLCAST_START'
+ 	if(not name) then
+-		name, _, texture, startTime, endTime, isTradeSkill, notInterruptible, spellID = UnitChannelInfo(unit)
++		name, text, texture, startTime, endTime, isTradeSkill, notInterruptible, spellID = UnitChannelInfo(unit)
+ 		event = 'UNIT_SPELLCAST_CHANNEL_START'
+ 	end
+@@ -146,5 +146,5 @@ local function CastStart(self, event, unit)
+ 	if(element.Shield) then element.Shield:SetShown(notInterruptible) end
+ 	if(element.Spark) then element.Spark:Show() end
+-	if(element.Text) then element.Text:SetText(name) end
++	if(element.Text) then element.Text:SetText(text or name) end
+ 	if(element.Time) then element.Time:SetText() end
+ 
+@@ -391,6 +391,6 @@ local function Enable(self, unit)
+ 		self:RegisterEvent('UNIT_SPELLCAST_FAILED', CastFail)
+ 		self:RegisterEvent('UNIT_SPELLCAST_INTERRUPTED', CastFail)
+-		self:RegisterEvent('UNIT_SPELLCAST_INTERRUPTIBLE', CastInterruptible)
+-		self:RegisterEvent('UNIT_SPELLCAST_NOT_INTERRUPTIBLE', CastInterruptible)
++		--self:RegisterEvent('UNIT_SPELLCAST_INTERRUPTIBLE', CastInterruptible)
++		--self:RegisterEvent('UNIT_SPELLCAST_NOT_INTERRUPTIBLE', CastInterruptible)
+ 
+ 		element.holdTime = 0
+@@ -399,6 +399,7 @@ local function Enable(self, unit)
+ 
+ 		if(self.unit == 'player' and not (self.hasChildren or self.isChild or self.isNamePlate)) then
+-			CastingBarFrame_SetUnit(CastingBarFrame, nil)
+-			CastingBarFrame_SetUnit(PetCastingBarFrame, nil)
++			PlayerCastingBarFrame:SetUnit(nil)
++			PetCastingBarFrame:SetUnit(nil)
++			PetCastingBarFrame:UnregisterEvent('UNIT_PET')
+ 		end
+ 
+@@ -441,15 +442,15 @@ local function Disable(self)
+ 		self:UnregisterEvent('UNIT_SPELLCAST_FAILED', CastFail)
+ 		self:UnregisterEvent('UNIT_SPELLCAST_INTERRUPTED', CastFail)
+-		self:UnregisterEvent('UNIT_SPELLCAST_INTERRUPTIBLE', CastInterruptible)
+-		self:UnregisterEvent('UNIT_SPELLCAST_NOT_INTERRUPTIBLE', CastInterruptible)
++		--self:UnregisterEvent('UNIT_SPELLCAST_INTERRUPTIBLE', CastInterruptible)
++		--self:UnregisterEvent('UNIT_SPELLCAST_NOT_INTERRUPTIBLE', CastInterruptible)
+ 
+ 		element:SetScript('OnUpdate', nil)
+ 
+ 		if(self.unit == 'player' and not (self.hasChildren or self.isChild or self.isNamePlate)) then
+-			CastingBarFrame_OnLoad(CastingBarFrame, 'player', true, false)
+-			PetCastingBarFrame_OnLoad(PetCastingBarFrame)
++			PlayerCastingBarFrame:OnLoad()
++			PetCastingBarFrame:OnLoad()
+ 		end
+ 	end
+ end
+ 
+-oUF:AddElement('Castbar', Update, Enable, Disable)
++oUF:AddElement('Castbar', Update, Enable, Disable)
+\ No newline at end of file
+diff --git a/elements/classpower.lua b/elements/classpower.lua
+index f4d861e..0611ebd 100644
+--- a/elements/classpower.lua
++++ b/elements/classpower.lua
+@@ -46,4 +46,5 @@ Supported class powers:
+ 
+ local _, ns = ...
++local B, C, L, DB = unpack(ns)
+ local oUF = ns.oUF
+ 
+@@ -51,18 +52,11 @@ local _, PlayerClass = UnitClass('player')
+ 
+ -- sourced from FrameXML/Constants.lua
+-local SPEC_MAGE_ARCANE = _G.SPEC_MAGE_ARCANE or 1
+-local SPEC_MONK_WINDWALKER = _G.SPEC_MONK_WINDWALKER or 3
+-local SPEC_WARLOCK_DESTRUCTION = _G.SPEC_WARLOCK_DESTRUCTION or 3
+ local SPELL_POWER_ENERGY = Enum.PowerType.Energy or 3
+ local SPELL_POWER_COMBO_POINTS = Enum.PowerType.ComboPoints or 4
+-local SPELL_POWER_SOUL_SHARDS = Enum.PowerType.SoulShards or 7
+-local SPELL_POWER_HOLY_POWER = Enum.PowerType.HolyPower or 9
+-local SPELL_POWER_CHI = Enum.PowerType.Chi or 12
+-local SPELL_POWER_ARCANE_CHARGES = Enum.PowerType.ArcaneCharges or 16
+ 
+ -- Holds the class specific stuff.
+ local ClassPowerID, ClassPowerType
+ local ClassPowerEnable, ClassPowerDisable
+-local RequireSpec, RequirePower, RequireSpell
++local RequirePower, RequireSpell
+ 
+ local function UpdateColor(element, powerType)
+@@ -79,19 +73,13 @@ local function UpdateColor(element, powerType)
+ 		end
+ 	end
+-
+-	--[[ Callback: ClassPower:PostUpdateColor(r, g, b)
+-	Called after the element color has been updated.
+-
+-	* self - the ClassPower element
+-	* r    - the red component of the used color (number)[0-1]
+-	* g    - the green component of the used color (number)[0-1]
+-	* b    - the blue component of the used color (number)[0-1]
+-	--]]
+-	if(element.PostUpdateColor) then
+-		element:PostUpdateColor(r, g, b)
+-	end
+ end
+ 
+ local function Update(self, event, unit, powerType)
++	if event == 'PLAYER_TARGET_CHANGED' then
++		unit, powerType = 'player', 'COMBO_POINTS'
++	elseif powerType == 'ENERGY' then
++		powerType = 'COMBO_POINTS' -- sometimes powerType return ENERGY for the first combo point
++	end
++
+ 	if(not (unit and (UnitIsUnit(unit, 'player') and (not powerType or powerType == ClassPowerType)
+ 		or unit == 'vehicle' and powerType == 'COMBO_POINTS'))) then
+@@ -110,8 +98,9 @@ local function Update(self, event, unit, powerType)
+ 	end
+ 
+-	local cur, max, mod, oldMax, chargedPoints
++	local cur, max, mod, oldMax
+ 	if(event ~= 'ClassPowerDisable') then
+ 		local powerID = unit == 'vehicle' and SPELL_POWER_COMBO_POINTS or ClassPowerID
+-		cur = UnitPower(unit, powerID, true)
++		--cur = UnitPower(unit, powerID, true)
++		cur = GetComboPoints(unit, 'target')	-- has to use GetComboPoints in classic
+ 		max = UnitPowerMax(unit, powerID)
+ 		mod = UnitPowerDisplayMod(powerID)
+@@ -120,16 +109,4 @@ local function Update(self, event, unit, powerType)
+ 		cur = mod == 0 and 0 or cur / mod
+ 
+-		-- BUG: Destruction is supposed to show partial soulshards, but Affliction and Demonology should only show full ones
+-		if(ClassPowerType == 'SOUL_SHARDS' and GetSpecialization() ~= SPEC_WARLOCK_DESTRUCTION) then
+-			cur = cur - cur % 1
+-		end
+-
+-		if(PlayerClass == 'ROGUE') then
+-			chargedPoints = GetUnitChargedPowerPoints(unit)
+-
+-			-- UNIT_POWER_POINT_CHARGE doesn't provide a power type
+-			powerType = powerType or ClassPowerType
+-		end
+-
+ 		local numActive = cur + 0.9
+ 		for i = 1, max do
+@@ -163,8 +140,7 @@ local function Update(self, event, unit, powerType)
+ 	* hasMaxChanged - indicates whether the maximum amount has changed since the last update (boolean)
+ 	* powerType     - the active power type (string)
+-	* ...           - the indices of currently charged power points, if any
+ 	--]]
+ 	if(element.PostUpdate) then
+-		return element:PostUpdate(cur, max, oldMax ~= max, powerType, unpack(chargedPoints or {}))
++		return element:PostUpdate(cur, max, oldMax ~= max, powerType)
+ 	end
+ end
+@@ -182,4 +158,21 @@ local function Path(self, ...)
+ end
+ 
++-- Pet owns the vehicle in the specifc quest
++-- https://www.wowhead.com/wotlk/quest=13414/aces-high
++local function updateUnitFrame(frame, event, unit, powerType)
++	if not frame then return end
++	if frame:IsEnabled() and frame:IsElementEnabled("ClassPower") then
++		Path(frame, event, unit, powerType)
++	end
++end
++
++local function WatchVehicleCombos(event, unit, powerType)
++	if unit == 'vehicle' and powerType == 'COMBO_POINTS' then
++		updateUnitFrame(_G.oUF_Player, event, unit, powerType)
++		updateUnitFrame(_G.oUF_PlayerPlate, event, unit, powerType)
++		updateUnitFrame(_G.oUF_TargetPlate, event, unit, powerType)
++	end
++end
++
+ local function Visibility(self, event, unit)
+ 	local element = self.ClassPower
+@@ -187,17 +180,15 @@ local function Visibility(self, event, unit)
+ 
+ 	if(UnitHasVehicleUI('player')) then
+-		shouldEnable = PlayerVehicleHasComboPoints()
+ 		unit = 'vehicle'
++		shouldEnable = UnitPowerMax(unit, SPELL_POWER_COMBO_POINTS) == 5 -- PlayerVehicleHasComboPoints()
+ 	elseif(ClassPowerID) then
+-		if(not RequireSpec or RequireSpec == GetSpecialization()) then
+-			-- use 'player' instead of unit because 'SPELLS_CHANGED' is a unitless event
+-			if(not RequirePower or RequirePower == UnitPowerType('player')) then
+-				if(not RequireSpell or IsPlayerSpell(RequireSpell)) then
+-					self:UnregisterEvent('SPELLS_CHANGED', Visibility)
+-					shouldEnable = true
+-					unit = 'player'
+-				else
+-					self:RegisterEvent('SPELLS_CHANGED', Visibility, true)
+-				end
++		-- use 'player' instead of unit because 'SPELLS_CHANGED' is a unitless event
++		if(not RequirePower or RequirePower == UnitPowerType('player')) then
++			if(not RequireSpell or IsPlayerSpell(RequireSpell)) then
++				self:UnregisterEvent('SPELLS_CHANGED', Visibility)
++				shouldEnable = true
++				unit = 'player'
++			else
++				self:RegisterEvent('SPELLS_CHANGED', Visibility, true)
+ 			end
+ 		end
+@@ -219,20 +210,6 @@ local function Visibility(self, event, unit)
+ 	if(shouldEnable and not isEnabled) then
+ 		ClassPowerEnable(self)
+-
+-		--[[ Callback: ClassPower:PostVisibility(isVisible)
+-		Called after the element's visibility has been changed.
+-
+-		* self      - the ClassPower element
+-		* isVisible - the current visibility state of the element (boolean)
+-		--]]
+-		if(element.PostVisibility) then
+-			element:PostVisibility(true)
+-		end
+ 	elseif(not shouldEnable and (isEnabled or isEnabled == nil)) then
+ 		ClassPowerDisable(self)
+-
+-		if(element.PostVisibility) then
+-			element:PostVisibility(false)
+-		end
+ 	elseif(shouldEnable and isEnabled) then
+ 		Path(self, event, unit, powerType)
+@@ -258,14 +235,13 @@ do
+ 	function ClassPowerEnable(self)
+ 		self:RegisterEvent('UNIT_POWER_FREQUENT', Path)
++		self:RegisterEvent('PLAYER_TARGET_CHANGED', Path, true)
+ 		self:RegisterEvent('UNIT_MAXPOWER', Path)
+ 
+-		if(PlayerClass == 'ROGUE') then
+-			self:RegisterEvent('UNIT_POWER_POINT_CHARGE', Path)
+-		end
+-
+ 		self.ClassPower.__isEnabled = true
+ 
+ 		if(UnitHasVehicleUI('player')) then
+ 			Path(self, 'ClassPowerEnable', 'vehicle', 'COMBO_POINTS')
++
++			B:RegisterEvent('UNIT_POWER_FREQUENT', WatchVehicleCombos)
+ 		else
+ 			Path(self, 'ClassPowerEnable', 'player', ClassPowerType)
+@@ -275,6 +251,6 @@ do
+ 	function ClassPowerDisable(self)
+ 		self:UnregisterEvent('UNIT_POWER_FREQUENT', Path)
++		self:UnregisterEvent('PLAYER_TARGET_CHANGED', Path)
+ 		self:UnregisterEvent('UNIT_MAXPOWER', Path)
+-		self:UnregisterEvent('UNIT_POWER_POINT_CHARGE', Path)
+ 
+ 		local element = self.ClassPower
+@@ -283,19 +259,11 @@ do
+ 		end
+ 
+-		element.__isEnabled = false
++		self.ClassPower.__isEnabled = false
+ 		Path(self, 'ClassPowerDisable', 'player', ClassPowerType)
++
++		B:UnregisterEvent('UNIT_POWER_FREQUENT', WatchVehicleCombos)
+ 	end
+ 
+-	if(PlayerClass == 'MONK') then
+-		ClassPowerID = SPELL_POWER_CHI
+-		ClassPowerType = 'CHI'
+-		RequireSpec = SPEC_MONK_WINDWALKER
+-	elseif(PlayerClass == 'PALADIN') then
+-		ClassPowerID = SPELL_POWER_HOLY_POWER
+-		ClassPowerType = 'HOLY_POWER'
+-	elseif(PlayerClass == 'WARLOCK') then
+-		ClassPowerID = SPELL_POWER_SOUL_SHARDS
+-		ClassPowerType = 'SOUL_SHARDS'
+-	elseif(PlayerClass == 'ROGUE' or PlayerClass == 'DRUID') then
++	if(PlayerClass == 'ROGUE' or PlayerClass == 'DRUID') then
+ 		ClassPowerID = SPELL_POWER_COMBO_POINTS
+ 		ClassPowerType = 'COMBO_POINTS'
+@@ -303,10 +271,6 @@ do
+ 		if(PlayerClass == 'DRUID') then
+ 			RequirePower = SPELL_POWER_ENERGY
+-			RequireSpell = 5221 -- Shred
++			RequireSpell = 768 -- Cat Form
+ 		end
+-	elseif(PlayerClass == 'MAGE') then
+-		ClassPowerID = SPELL_POWER_ARCANE_CHARGES
+-		ClassPowerType = 'ARCANE_CHARGES'
+-		RequireSpec = SPEC_MAGE_ARCANE
+ 	end
+ end
+@@ -319,8 +283,4 @@ local function Enable(self, unit)
+ 		element.ForceUpdate = ForceUpdate
+ 
+-		if(RequireSpec or RequireSpell) then
+-			self:RegisterEvent('PLAYER_TALENT_UPDATE', VisibilityPath, true)
+-		end
+-
+ 		if(RequirePower) then
+ 			self:RegisterEvent('UNIT_DISPLAYPOWER', VisibilityPath)
+@@ -333,5 +293,5 @@ local function Enable(self, unit)
+ 			local bar = element[i]
+ 			if(bar:IsObjectType('StatusBar')) then
+-				if(not (bar:GetStatusBarTexture() or bar:GetStatusBarAtlas())) then
++				if(not bar:GetStatusBarTexture()) then
+ 					bar:SetStatusBarTexture([[Interface\TargetingFrame\UI-StatusBar]])
+ 				end
+@@ -349,5 +309,4 @@ local function Disable(self)
+ 		ClassPowerDisable(self)
+ 
+-		self:UnregisterEvent('PLAYER_TALENT_UPDATE', VisibilityPath)
+ 		self:UnregisterEvent('UNIT_DISPLAYPOWER', VisibilityPath)
+ 		self:UnregisterEvent('SPELLS_CHANGED', Visibility)
+@@ -355,3 +314,3 @@ local function Disable(self)
+ end
+ 
+-oUF:AddElement('ClassPower', VisibilityPath, Enable, Disable)
++oUF:AddElement('ClassPower', VisibilityPath, Enable, Disable)
+\ No newline at end of file
+diff --git a/elements/grouproleindicator.lua b/elements/grouproleindicator.lua
+index cc7329f..50039cc 100644
+--- a/elements/grouproleindicator.lua
++++ b/elements/grouproleindicator.lua
+@@ -98,7 +98,7 @@ local function Disable(self)
+ 
+ 		self:UnregisterEvent('PLAYER_ROLES_ASSIGNED', Path)
+-		self:UnregisterEvent('GROUP_ROSTER_UPDATE', Path, true)
++		self:UnregisterEvent('GROUP_ROSTER_UPDATE', Path)
+ 	end
+ end
+ 
+-oUF:AddElement('GroupRoleIndicator', Path, Enable, Disable)
++oUF:AddElement('GroupRoleIndicator', Path, Enable, Disable)
+\ No newline at end of file
+diff --git a/elements/health.lua b/elements/health.lua
+index c6f8007..8ef1500 100644
+--- a/elements/health.lua
++++ b/elements/health.lua
+@@ -24,8 +24,6 @@ A default texture will be applied if the widget is a StatusBar and doesn't have
+ The following options are listed by priority. The first check that returns true decides the color of the bar.
+ 
+-.colorDisconnected - Use `self.colors.disconnected` to color the bar if the unit is offline (boolean)
+ .colorTapping      - Use `self.colors.tapping` to color the bar if the unit isn't tapped by the player (boolean)
+-.colorThreat       - Use `self.colors.threat[threat]` to color the bar based on the unit's threat status. `threat` is
+-                     defined by the first return of [UnitThreatSituation](https://wow.gamepedia.com/API_UnitThreatSituation) (boolean)
++.colorDisconnected - Use `self.colors.disconnected` to color the bar if the unit is offline (boolean)
+ .colorClass        - Use `self.colors.class[class]` to color the bar based on unit class. `class` is defined by the
+                      second return of [UnitClass](http://wowprogramming.com/docs/api/UnitClass.html) (boolean)
+@@ -48,31 +46,35 @@ The following options are listed by priority. The first check that returns true
+ .multiplier - Used to tint the background based on the main widgets R, G and B values. Defaults to 1 (number)[0-1]
+ 
++## Attributes
++
++.disconnected - Indicates whether the unit is disconnected (boolean)
++
+ ## Examples
+ 
+-    -- Position and size
+-    local Health = CreateFrame('StatusBar', nil, self)
+-    Health:SetHeight(20)
+-    Health:SetPoint('TOP')
+-    Health:SetPoint('LEFT')
+-    Health:SetPoint('RIGHT')
+-
+-    -- Add a background
+-    local Background = Health:CreateTexture(nil, 'BACKGROUND')
+-    Background:SetAllPoints(Health)
+-    Background:SetTexture(1, 1, 1, .5)
+-
+-    -- Options
+-    Health.colorTapping = true
+-    Health.colorDisconnected = true
+-    Health.colorClass = true
+-    Health.colorReaction = true
+-    Health.colorHealth = true
+-
+-    -- Make the background darker.
+-    Background.multiplier = .5
+-
+-    -- Register it with oUF
+-    Health.bg = Background
+-    self.Health = Health
++	-- Position and size
++	local Health = CreateFrame('StatusBar', nil, self)
++	Health:SetHeight(20)
++	Health:SetPoint('TOP')
++	Health:SetPoint('LEFT')
++	Health:SetPoint('RIGHT')
++
++	-- Add a background
++	local Background = Health:CreateTexture(nil, 'BACKGROUND')
++	Background:SetAllPoints(Health)
++	Background:SetTexture(1, 1, 1, .5)
++
++	-- Options
++	Health.colorTapping = true
++	Health.colorDisconnected = true
++	Health.colorClass = true
++	Health.colorReaction = true
++	Health.colorHealth = true
++
++	-- Make the background darker.
++	Background.multiplier = .5
++
++	-- Register it with oUF
++	Health.bg = Background
++	self.Health = Health
+ --]]
+ 
+@@ -88,13 +90,13 @@ local function UpdateColor(self, event, unit)
+ 
+ 	local r, g, b, t
+-	if(element.colorDisconnected and not UnitIsConnected(unit)) then
++	if(element.colorDisconnected and element.disconnected) then
+ 		t = self.colors.disconnected
+ 	elseif(element.colorTapping and not UnitPlayerControlled(unit) and UnitIsTapDenied(unit)) then
+ 		t = self.colors.tapped
+-	elseif(element.colorThreat and not UnitPlayerControlled(unit) and UnitThreatSituation('player', unit)) then
+-		t =  self.colors.threat[UnitThreatSituation('player', unit)]
+-	elseif(element.colorClass and UnitIsPlayer(unit))
+-		or (element.colorClassNPC and not UnitIsPlayer(unit))
+-		or (element.colorClassPet and UnitPlayerControlled(unit) and not UnitIsPlayer(unit)) then
++	elseif(element.colorHappiness and unit == "pet" and GetPetHappiness()) then
++		t = self.colors.happiness[GetPetHappiness()]
++	elseif(element.colorClass and UnitIsPlayer(unit)) or
++		(element.colorClassNPC and not UnitIsPlayer(unit)) or
++		(element.colorClassPet and UnitPlayerControlled(unit) and not UnitIsPlayer(unit)) then
+ 		local _, class = UnitClass(unit)
+ 		t = self.colors.class[class]
+@@ -123,13 +125,4 @@ local function UpdateColor(self, event, unit)
+ 	end
+ 
+-	--[[ Callback: Health:PostUpdateColor(unit, r, g, b)
+-	Called after the element color has been updated.
+-
+-	* self - the Health element
+-	* unit - the unit for which the update has been triggered (string)
+-	* r    - the red component of the used color (number)[0-1]
+-	* g    - the green component of the used color (number)[0-1]
+-	* b    - the blue component of the used color (number)[0-1]
+-	--]]
+ 	if(element.PostUpdateColor) then
+ 		element:PostUpdateColor(unit, r, g, b)
+@@ -163,14 +156,16 @@ local function Update(self, event, unit)
+ 
+ 	local cur, max = UnitHealth(unit), UnitHealthMax(unit)
++	local disconnected = not UnitIsConnected(unit)
+ 	element:SetMinMaxValues(0, max)
+ 
+-	if(UnitIsConnected(unit)) then
+-		element:SetValue(cur)
+-	else
++	if(disconnected) then
+ 		element:SetValue(max)
++	else
++		element:SetValue(cur)
+ 	end
+ 
+ 	element.cur = cur
+ 	element.max = max
++	element.disconnected = disconnected
+ 
+ 	--[[ Callback: Health:PostUpdate(unit, cur, max)
+@@ -187,5 +182,5 @@ local function Update(self, event, unit)
+ end
+ 
+-local function Path(self, ...)
++local function Path(self, event, ...)
+ 	--[[ Override: Health.Override(self, event, unit)
+ 	Used to completely override the internal update function.
+@@ -195,7 +190,7 @@ local function Path(self, ...)
+ 	* unit  - the unit accompanying the event (string)
+ 	--]]
+-	(self.Health.Override or Update) (self, ...);
++	(self.Health.Override or Update) (self, event, ...);
+ 
+-	ColorPath(self, ...)
++	ColorPath(self, event, ...)
+ end
+ 
+@@ -204,92 +199,52 @@ local function ForceUpdate(element)
+ end
+ 
+---[[ Health:SetColorDisconnected(state, isForced)
+-Used to toggle coloring if the unit is offline.
+-
+-* self     - the Health element
+-* state    - the desired state (boolean)
+-* isForced - forces the event update even if the state wasn't changed (boolean)
+---]]
+-local function SetColorDisconnected(element, state, isForced)
+-	if(element.colorDisconnected ~= state or isForced) then
+-		element.colorDisconnected = state
+-		if(state) then
+-			element.__owner:RegisterEvent('UNIT_CONNECTION', ColorPath)
+-		else
+-			element.__owner:UnregisterEvent('UNIT_CONNECTION', ColorPath)
+-		end
+-	end
+-end
+-
+---[[ Health:SetColorSelection(state, isForced)
+-Used to toggle coloring by the unit's selection.
++local onUpdateElapsed, onUpdateWait = 0, 0.25
++local function onUpdateHealth(self, elapsed)
++	if onUpdateElapsed > onUpdateWait then
++		Path(self.__owner, 'OnUpdate', self.__owner.unit)
+ 
+-* self     - the Health element
+-* state    - the desired state (boolean)
+-* isForced - forces the event update even if the state wasn't changed (boolean)
+---]]
+-local function SetColorSelection(element, state, isForced)
+-	if(element.colorSelection ~= state or isForced) then
+-		element.colorSelection = state
+-		if(state) then
+-			element.__owner:RegisterEvent('UNIT_FLAGS', ColorPath)
+-		else
+-			element.__owner:UnregisterEvent('UNIT_FLAGS', ColorPath)
+-		end
++		onUpdateElapsed = 0
++	else
++		onUpdateElapsed = onUpdateElapsed + elapsed
+ 	end
+ end
+ 
+---[[ Health:SetColorTapping(state, isForced)
+-Used to toggle coloring if the unit isn't tapped by the player.
+-
+-* self     - the Health element
+-* state    - the desired state (boolean)
+-* isForced - forces the event update even if the state wasn't changed (boolean)
+---]]
+-local function SetColorTapping(element, state, isForced)
+-	if(element.colorTapping ~= state or isForced) then
+-		element.colorTapping = state
+-		if(state) then
+-			element.__owner:RegisterEvent('UNIT_FACTION', ColorPath)
+-		else
+-			element.__owner:UnregisterEvent('UNIT_FACTION', ColorPath)
+-		end
+-	end
++local function SetHealthUpdateSpeed(self, state)
++	if state < .1 then state = .1 end
++	onUpdateWait = state
+ end
+ 
+---[[ Health:SetColorThreat(state, isForced)
+-Used to toggle coloring by the unit's threat status.
++local function SetHealthUpdateMethod(self, state, force)
++	if self.effectiveHealth ~= state or force then
++		self.effectiveHealth = state
+ 
+-* self     - the Health element
+-* state    - the desired state (boolean)
+-* isForced - forces the event update even if the state wasn't changed (boolean)
+---]]
+-local function SetColorThreat(element, state, isForced)
+-	if(element.colorThreat ~= state or isForced) then
+-		element.colorThreat = state
+-		if(state) then
+-			element.__owner:RegisterEvent('UNIT_THREAT_LIST_UPDATE', ColorPath)
++		if state then
++			self.Health:SetScript('OnUpdate', onUpdateHealth)
++			self:UnregisterEvent('UNIT_HEALTH_FREQUENT', Path)
++			self:UnregisterEvent('UNIT_HEALTH', Path)
++			self:UnregisterEvent('UNIT_MAXHEALTH', Path)
+ 		else
+-			element.__owner:UnregisterEvent('UNIT_THREAT_LIST_UPDATE', ColorPath)
++			self.Health:SetScript('OnUpdate', nil)
++			self:RegisterEvent('UNIT_HEALTH', Path) -- Needed for Pet Battles
++			self:RegisterEvent('UNIT_HEALTH_FREQUENT', Path)
++			self:RegisterEvent('UNIT_MAXHEALTH', Path)
+ 		end
+ 	end
+ end
+ 
+-local function Enable(self)
++local function Enable(self, unit)
+ 	local element = self.Health
+ 	if(element) then
+ 		element.__owner = self
+ 		element.ForceUpdate = ForceUpdate
+-		element.SetColorDisconnected = SetColorDisconnected
+-		element.SetColorSelection = SetColorSelection
+-		element.SetColorTapping = SetColorTapping
+-		element.SetColorThreat = SetColorThreat
++
++		self.SetHealthUpdateSpeed = SetHealthUpdateSpeed
++		self.SetHealthUpdateMethod = SetHealthUpdateMethod
++		SetHealthUpdateMethod(self, self.effectiveHealth, true)
+ 
+ 		if(element.colorDisconnected) then
+ 			self:RegisterEvent('UNIT_CONNECTION', ColorPath)
+-		end
+-
+-		if(element.colorSelection) then
+-			self:RegisterEvent('UNIT_FLAGS', ColorPath)
++			self:RegisterEvent('PARTY_MEMBER_ENABLE', ColorPath)
++			self:RegisterEvent('PARTY_MEMBER_DISABLE', ColorPath)
+ 		end
+ 
+@@ -297,13 +252,7 @@ local function Enable(self)
+ 			self:RegisterEvent('UNIT_FACTION', ColorPath)
+ 		end
++		self:RegisterEvent('UNIT_HAPPINESS', ColorPath)
+ 
+-		if(element.colorThreat) then
+-			self:RegisterEvent('UNIT_THREAT_LIST_UPDATE', ColorPath)
+-		end
+-
+-		self:RegisterEvent('UNIT_HEALTH', Path)
+-		self:RegisterEvent('UNIT_MAXHEALTH', Path)
+-
+-		if(element:IsObjectType('StatusBar') and not (element:GetStatusBarTexture() or element:GetStatusBarAtlas())) then
++		if(element:IsObjectType('StatusBar') and not element:GetStatusBarTexture()) then
+ 			element:SetStatusBarTexture([[Interface\TargetingFrame\UI-StatusBar]])
+ 		end
+@@ -320,12 +269,16 @@ local function Disable(self)
+ 		element:Hide()
+ 
++		element:SetScript('OnUpdate', nil)
++		self:UnregisterEvent('UNIT_HEALTH_FREQUENT', Path)
+ 		self:UnregisterEvent('UNIT_HEALTH', Path)
+ 		self:UnregisterEvent('UNIT_MAXHEALTH', Path)
++
+ 		self:UnregisterEvent('UNIT_CONNECTION', ColorPath)
+ 		self:UnregisterEvent('UNIT_FACTION', ColorPath)
+-		self:UnregisterEvent('UNIT_FLAGS', ColorPath)
+-		self:UnregisterEvent('UNIT_THREAT_LIST_UPDATE', ColorPath)
++		self:UnregisterEvent('PARTY_MEMBER_ENABLE', ColorPath)
++		self:UnregisterEvent('PARTY_MEMBER_DISABLE', ColorPath)
++		self:UnregisterEvent('UNIT_HAPPINESS', ColorPath)
+ 	end
+ end
+ 
+-oUF:AddElement('Health', Path, Enable, Disable)
++oUF:AddElement('Health', Path, Enable, Disable)
+\ No newline at end of file
+diff --git a/elements/phaseindicator.lua b/elements/phaseindicator.lua
+index 4242a7f..24ac51d 100644
+--- a/elements/phaseindicator.lua
++++ b/elements/phaseindicator.lua
+@@ -8,25 +8,14 @@ Toggles the visibility of an indicator based on the unit's phasing relative to t
+ PhaseIndicator - Any UI widget.
+ 
+-## Sub-Widgets
+-
+-Icon - A `Texture` to represent the phased status.
+-
+ ## Notes
+ 
+ A default texture will be applied if the widget is a Texture and doesn't have a texture or a color set.
+-OnEnter and OnLeave script handlers will be set to display a Tooltip if the widget is mouse enabled and does not have
+-OnEnter and/or OnLeave handlers.
+ 
+ ## Examples
+ 
+     -- Position and size
+-    local PhaseIndicator = CreateFrame('Frame', nil, self)
++    local PhaseIndicator = self:CreateTexture(nil, 'OVERLAY')
+     PhaseIndicator:SetSize(16, 16)
+     PhaseIndicator:SetPoint('TOPLEFT', self)
+-    PhaseIndicator:EnableMouse(true)
+-
+-    local Icon = PhaseIndicator:CreateTexture(nil, 'OVERLAY')
+-    Icon:SetAllPoints()
+-    PhaseIndicator.Icon = Icon
+ 
+     -- Register it with oUF
+@@ -37,30 +26,4 @@ local _, ns = ...
+ local oUF = ns.oUF
+ 
+---[[ Override: PhaseIndicator:UpdateTooltip()
+-Used to populate the tooltip when the widget is hovered.
+-
+-* self - the PhaseIndicator widget
+---]]
+-local function UpdateTooltip(element)
+-	local text = PartyUtil.GetPhasedReasonString(element.reason, element.__owner.unit)
+-	if(text) then
+-		GameTooltip:SetText(text, nil, nil, nil, nil, true)
+-		GameTooltip:Show()
+-	end
+-end
+-
+-local function onEnter(element)
+-	if(not element:IsVisible()) then return end
+-
+-	if(element.reason) then
+-		GameTooltip:SetOwner(element, 'ANCHOR_BOTTOMRIGHT')
+-		element:UpdateTooltip()
+-	end
+-end
+-
+-local function onLeave()
+-	GameTooltip:Hide()
+-end
+-
+ local function Update(self, event, unit)
+ 	if(self.unit ~= unit) then return end
+@@ -77,8 +40,6 @@ local function Update(self, event, unit)
+ 	end
+ 
+-	-- BUG: UnitPhaseReason returns wrong data for friendly NPCs in phased scenarios like WM or Chromie Time
+-	-- https://github.com/Stanzilla/WoWUIBugs/issues/49
+-	local phaseReason = UnitIsPlayer(unit) and UnitIsConnected(unit) and UnitPhaseReason(unit) or nil
+-	if(phaseReason) then
++	local isInSamePhase = UnitInPhase(unit)
++	if(not isInSamePhase and UnitIsPlayer(unit) and UnitIsConnected(unit)) then
+ 		element:Show()
+ 	else
+@@ -86,15 +47,12 @@ local function Update(self, event, unit)
+ 	end
+ 
+-	element.reason = phaseReason
+-
+-	--[[ Callback: PhaseIndicator:PostUpdate(isInSamePhase, phaseReason)
++	--[[ Callback: PhaseIndicator:PostUpdate(isInSamePhase)
+ 	Called after the element has been updated.
+ 
+ 	* self          - the PhaseIndicator element
+ 	* isInSamePhase - indicates whether the unit is in the same phase as the player (boolean)
+-	* phaseReason   - the reason why the unit is in a different phase (number?)
+ 	--]]
+ 	if(element.PostUpdate) then
+-		return element:PostUpdate(not phaseReason, phaseReason)
++		return element:PostUpdate(isInSamePhase)
+ 	end
+ end
+@@ -123,19 +81,6 @@ local function Enable(self)
+ 		self:RegisterEvent('UNIT_PHASE', Path)
+ 
+-		local icon = (element.Icon or element)
+-		if(icon:IsObjectType('Texture') and not icon:GetTexture()) then
+-			icon:SetTexture([[Interface\TargetingFrame\UI-PhasingIcon]])
+-		end
+-
+-		if(element.IsMouseEnabled and element:IsMouseEnabled()) then
+-			if(not element:GetScript('OnEnter')) then
+-				element:SetScript('OnEnter', onEnter)
+-			end
+-
+-			if(not element:GetScript('OnLeave')) then
+-				element:SetScript('OnLeave', onLeave)
+-			end
+-
+-			element.UpdateTooltip = element.UpdateTooltip or UpdateTooltip
++		if(element:IsObjectType('Texture') and not element:GetTexture()) then
++			element:SetTexture([[Interface\TargetingFrame\UI-PhasingIcon]])
+ 		end
+ 
+@@ -153,3 +98,3 @@ local function Disable(self)
+ end
+ 
+-oUF:AddElement('PhaseIndicator', Path, Enable, Disable)
++oUF:AddElement('PhaseIndicator', Path, Enable, Disable)
+\ No newline at end of file
+diff --git a/elements/power.lua b/elements/power.lua
+index edda15b..873618b 100644
+--- a/elements/power.lua
++++ b/elements/power.lua
+@@ -109,7 +109,7 @@ type and zero for the minimum value.
+ local function GetDisplayPower(element)
+ 	local unit = element.__owner.unit
+-	local barInfo = GetUnitPowerBarInfo(unit)
+-	if(barInfo and barInfo.showOnRaid and (UnitInParty(unit) or UnitInRaid(unit))) then
+-		return ALTERNATE_POWER_INDEX, barInfo.minPower
++	local _, min, _, _, _, _, showOnRaid = UnitAlternatePowerInfo(unit)
++	if(showOnRaid) then
++		return ALTERNATE_POWER_INDEX, min
+ 	end
+ end
+@@ -122,8 +122,11 @@ local function UpdateColor(self, event, unit)
+ 
+ 	local r, g, b, t
++	local happiness = GetPetHappiness()
+ 	if(element.colorDisconnected and not UnitIsConnected(unit)) then
+ 		t = self.colors.disconnected
+ 	elseif(element.colorTapping and not UnitPlayerControlled(unit) and UnitIsTapDenied(unit)) then
+ 		t = self.colors.tapped
++	elseif(element.colorHappiness and unit == "pet" and happiness) then
++		t = self.colors.happiness[happiness]
+ 	elseif(element.colorThreat and not UnitPlayerControlled(unit) and UnitThreatSituation('player', unit)) then
+ 		t =  self.colors.threat[UnitThreatSituation('player', unit)]
+@@ -394,4 +397,5 @@ local function Enable(self)
+ 		self:RegisterEvent('UNIT_POWER_BAR_HIDE', Path)
+ 		self:RegisterEvent('UNIT_POWER_BAR_SHOW', Path)
++		self:RegisterEvent('UNIT_HAPPINESS', Path)
+ 
+ 		if(element:IsObjectType('StatusBar') and not (element:GetStatusBarTexture() or element:GetStatusBarAtlas())) then
+@@ -420,4 +424,5 @@ local function Disable(self)
+ 		self:UnregisterEvent('UNIT_POWER_FREQUENT', Path)
+ 		self:UnregisterEvent('UNIT_POWER_UPDATE', Path)
++		self:UnregisterEvent('UNIT_HAPPINESS', Path)
+ 		self:UnregisterEvent('UNIT_CONNECTION', ColorPath)
+ 		self:UnregisterEvent('UNIT_FACTION', ColorPath)
+@@ -427,3 +432,3 @@ local function Disable(self)
+ end
+ 
+-oUF:AddElement('Power', Path, Enable, Disable)
++oUF:AddElement('Power', Path, Enable, Disable)
+\ No newline at end of file
+diff --git a/elements/raidroleindicator.lua b/elements/raidroleindicator.lua
+index d22915b..ed63d82 100644
+--- a/elements/raidroleindicator.lua
++++ b/elements/raidroleindicator.lua
+@@ -43,5 +43,5 @@ local function Update(self, event)
+ 
+ 	local role, isShown
+-	if(UnitInRaid(unit) and not UnitHasVehicleUI(unit)) then
++	if(UnitInRaid(unit)) then
+ 		if(GetPartyAssignment('MAINTANK', unit)) then
+ 			isShown = true
+diff --git a/elements/readycheckindicator.lua b/elements/readycheckindicator.lua
+index 1c710c3..1906301 100644
+--- a/elements/readycheckindicator.lua
++++ b/elements/readycheckindicator.lua
+@@ -123,12 +123,12 @@ end
+ local function Enable(self, unit)
+ 	local element = self.ReadyCheckIndicator
+-	unit = unit and unit:match('(%a+)%d*$')
++	unit = unit and unit:match('(%a+)%d*')
+ 	if(element and (unit == 'party' or unit == 'raid')) then
+ 		element.__owner = self
+ 		element.ForceUpdate = ForceUpdate
+ 
+-		element.readyTexture = element.readyTexture or _G.READY_CHECK_READY_TEXTURE
+-		element.notReadyTexture = element.notReadyTexture or _G.READY_CHECK_NOT_READY_TEXTURE
+-		element.waitingTexture = element.waitingTexture or _G.READY_CHECK_WAITING_TEXTURE
++		element.readyTexture = element.readyTexture or READY_CHECK_READY_TEXTURE
++		element.notReadyTexture = element.notReadyTexture or READY_CHECK_NOT_READY_TEXTURE
++		element.waitingTexture = element.waitingTexture or READY_CHECK_WAITING_TEXTURE
+ 
+ 		local AnimationGroup = element:CreateAnimationGroup()
+diff --git a/elements/runes.lua b/elements/runes.lua
+index 2c75253..6fd4278 100644
+--- a/elements/runes.lua
++++ b/elements/runes.lua
+@@ -48,6 +48,5 @@ local _, ns = ...
+ local oUF = ns.oUF
+ 
+-local runemap = {1, 2, 3, 4, 5, 6}
+-local hasSortOrder = false
++local runemap = { 1, 2, 5, 6, 3, 4 }
+ 
+ local function onUpdate(self, elapsed)
+@@ -57,50 +56,18 @@ local function onUpdate(self, elapsed)
+ end
+ 
+-local function ascSort(runeAID, runeBID)
+-	local runeAStart, _, runeARuneReady = GetRuneCooldown(runeAID)
+-	local runeBStart, _, runeBRuneReady = GetRuneCooldown(runeBID)
+-	if(runeARuneReady ~= runeBRuneReady) then
+-		return runeARuneReady
+-	elseif(runeAStart ~= runeBStart) then
+-		return runeAStart < runeBStart
+-	else
+-		return runeAID < runeBID
+-	end
+-end
+-
+-local function descSort(runeAID, runeBID)
+-	local runeAStart, _, runeARuneReady = GetRuneCooldown(runeAID)
+-	local runeBStart, _, runeBRuneReady = GetRuneCooldown(runeBID)
+-	if(runeARuneReady ~= runeBRuneReady) then
+-		return runeBRuneReady
+-	elseif(runeAStart ~= runeBStart) then
+-		return runeAStart > runeBStart
+-	else
+-		return runeAID > runeBID
+-	end
+-end
+-
+-local function UpdateColor(self, event)
++local function UpdateColor(self, event, rid, alt)
+ 	local element = self.Runes
++	local rune = element[runemap[rid]]
++	local index = GetRuneType(rid) or alt
++	local colors = self.colors.runes[index or 1]
+ 
+-	local spec = GetSpecialization() or 0
+-
+-	local color
+-	if(spec > 0 and spec < 4 and element.colorSpec) then
+-		color = self.colors.runes[spec]
+-	else
+-		color = self.colors.power.RUNES
+-	end
+-
+-	local r, g, b = color[1], color[2], color[3]
++	local r, g, b = colors[1], colors[2], colors[3]
+ 
+-	for index = 1, #element do
+-		element[index]:SetStatusBarColor(r, g, b)
++	rune:SetStatusBarColor(r, g, b)
+ 
+-		local bg = element[index].bg
+-		if(bg) then
+-			local mu = bg.multiplier or 1
+-			bg:SetVertexColor(r * mu, g * mu, b * mu)
+-		end
++	local bg = rune.bg
++	if(bg) then
++		local mu = bg.multiplier or 1
++		bg:SetVertexColor(r * mu, g * mu, b * mu)
+ 	end
+ 
+@@ -132,15 +99,4 @@ local function Update(self, event)
+ 	local element = self.Runes
+ 
+-	if(element.sortOrder == 'asc') then
+-		table.sort(runemap, ascSort)
+-		hasSortOrder = true
+-	elseif(element.sortOrder == 'desc') then
+-		table.sort(runemap, descSort)
+-		hasSortOrder = true
+-	elseif(hasSortOrder) then
+-		table.sort(runemap)
+-		hasSortOrder = false
+-	end
+-
+ 	local rune, start, duration, runeReady
+ 	for index, runeID in next, runemap do
+@@ -191,10 +147,12 @@ end
+ local function AllPath(...)
+ 	Path(...)
+-	ColorPath(...)
+ end
+ 
+ local function ForceUpdate(element)
+ 	Path(element.__owner, 'ForceUpdate')
+-	ColorPath(element.__owner, 'ForceUpdate')
++
++	for i = 1, #element do
++		ColorPath(element.__owner, nil, i, math.floor((i+1)/2))
++	end
+ end
+ 
+@@ -210,7 +168,8 @@ local function Enable(self, unit)
+ 				rune:SetStatusBarTexture([[Interface\TargetingFrame\UI-StatusBar]])
+ 			end
++			ColorPath(self, nil, i, math.floor((i+1)/2))
+ 		end
+ 
+-		self:RegisterEvent('PLAYER_SPECIALIZATION_CHANGED', ColorPath)
++		self:RegisterEvent('RUNE_TYPE_UPDATE', ColorPath, true)
+ 		self:RegisterEvent('RUNE_POWER_UPDATE', Path, true)
+ 
+@@ -226,8 +185,8 @@ local function Disable(self)
+ 		end
+ 
+-		self:UnregisterEvent('PLAYER_SPECIALIZATION_CHANGED', ColorPath)
++		self:UnregisterEvent('RUNE_TYPE_UPDATE', ColorPath)
+ 		self:UnregisterEvent('RUNE_POWER_UPDATE', Path)
+ 	end
+ end
+ 
+-oUF:AddElement('Runes', AllPath, Enable, Disable)
++oUF:AddElement('Runes', AllPath, Enable, Disable)
+\ No newline at end of file
+diff --git a/elements/tags.lua b/elements/tags.lua
+index bb17b3e..6de749a 100644
+--- a/elements/tags.lua
++++ b/elements/tags.lua
+@@ -13,23 +13,13 @@ A FontString to hold a tag string. Unlike other elements, this widget must not h
+ 
+ A `Tag` is a Lua string consisting of a function name surrounded by square brackets. The tag will be replaced by the
+-output of the function and displayed as text on the font string widget with that the tag has been registered.
++output of the function and displayed as text on the font string widget with that the tag has been registered. Literals
++can be pre- or appended by separating them with a `>` before or `<` after the function name. The literals will be only
++displayed when the function returns a non-nil value. I.e. `"[perhp<%]"` will display the current health as a percentage
++of the maximum health followed by the % sign.
+ 
+-A `Tag String` is a Lua string consisting of one or multiple tags with optional literals and parameters around them.
+-Each tag will be updated individually and the output will follow the tags order. Literals will be displayed in the
+-output string regardless of whether the surrounding tag functions return a value. I.e. `"[curhp]/[maxhp]"` will resolve
+-to something like `2453/5000`.
+-
+-There's also an optional prefix and suffix that are separated from the tag name by `$>` and `<$` respectively,
+-for example, `"[==$>name<$==]"` will resolve to `==Thrall==`, and `"[perhp<$%]"` will resole to `100%`, however, said
+-affixes will only be added if the tag function returns a non-empty string, if it returns `nil` or `""` affixes will be
+-omitted.
+-
+-Additionally, it's possible to pass optional arguments to a tag function to alter its behaviour. Optional arguments are
+-defined via `()` at the end of a tag and separated by commas (`,`). For example, `"[name(a,r,g,s)]"`, in this case 4
+-additional arguments, `"a"`, `"r"`, `"g"`, and `"s"` will be passed to the name tag function, what to do with them,
+-however, is up to a developer to decide.
+-
+-The full tag syntax looks like this: `"[prefix$>tag<$suffix(a,r,g,s)]"`. The order of optional elements is important,
+-while they can be independently omitted, they can't be reordered.
++A `Tag String` is a Lua string consisting of one or multiple tags with optional literals between them. Each tag will be
++updated individually and the output will follow the tags order. Literals will be displayed in the output string
++regardless of whether the surrounding tag functions return a value. I.e. `"[curhp]/[maxhp]"` will resolve to something
++like `2453/5000`.
+ 
+ A `Tag Function` is used to replace a single tag in a tag string by its output. A tag function receives only two
+@@ -48,7 +38,7 @@ in the `oUF.Tags.SharedEvents` table as follows: `oUF.Tags.SharedEvents.EVENT_NA
+                    every tag function whose name is contained in the relevant tag string. Otherwise the second argument
+                    is always nil (boolean)
+-.frequentUpdates - defines how often the corresponding tag function(s) should be called. This will override the events
+-                   for the tag(s), if any. If the value is a number, it is taken as a time interval in seconds. If the
+-                   value is a boolean, the time interval is set to 0.5 seconds (number or boolean)
++.frequentUpdates - defines how often the correspondig tag function(s) should be called. This will override the events for
++                   the tag(s), if any. If the value is a number, it is taken as a time interval in seconds. If the value
++                   is a boolean, the time interval is set to 0.5 seconds (number or boolean)
+ 
+ ## Attributes
+@@ -58,6 +48,4 @@ in the `oUF.Tags.SharedEvents` table as follows: `oUF.Tags.SharedEvents.EVENT_NA
+ ## Examples
+ 
+-### Example 1
+-
+     -- define the tag function
+     oUF.Tags.Methods['mylayout:threatname'] = function(unit, realUnit)
+@@ -76,29 +64,4 @@ in the `oUF.Tags.SharedEvents` table as follows: `oUF.Tags.SharedEvents.EVENT_NA
+     -- register the tag on the text widget with oUF
+     self:Tag(info, '[mylayout:threatname]')
+-
+-### Example 2
+-
+-    -- define the tag function that accepts optional arguments
+-    oUF.Tags.Methods['mylayout:name'] = function(unit, realUnit, ...)
+-        local name = _TAGS['name'](unit, realUnit)
+-        local length = tonumber(...)
+-        if(length) then
+-            return name:sub(1, length) -- please note, this code doesn't support UTF-8 chars
+-        else
+-            return name
+-        end
+-    end
+-
+-    -- add the events
+-    oUF.Tags.Events['mylayout:name'] = 'UNIT_NAME_UPDATE'
+-
+-    -- create the text widget
+-    local info = self.Health:CreateFontString(nil, 'OVERLAY', 'GameFontNormal')
+-    info:SetPoint('LEFT')
+-
+-    -- register the tag on the text widget with oUF
+-    self:Tag(info, '[mylayout:name(5)]') -- the output will be shortened to 5 characters
+-    -- self:Tag(info, '[mylayout:name]') -- alternative, the output won't be adjusted
+-    -- self:Tag(info, '[mylayout:name(10)]') -- alternative, the output will be shortened to 10 characters
+ --]]
+ 
+@@ -109,5 +72,5 @@ local Private = oUF.Private
+ local nierror = Private.nierror
+ local unitExists = Private.unitExists
+-local xpcall = Private.xpcall
++local validateEvent = Private.validateEvent
+ 
+ local _PATTERN = '%[..-%]+'
+@@ -148,15 +111,4 @@ local tagStrings = {
+ 	end]],
+ 
+-	['arenaspec'] = [[function(u)
+-		local id = u:match('arena(%d)$')
+-		if(id) then
+-			local specID = GetArenaOpponentSpec(tonumber(id))
+-			if(specID and specID > 0) then
+-				local _, specName = GetSpecializationInfoByID(specID)
+-				return specName
+-			end
+-		end
+-	end]],
+-
+ 	['chi'] = [[function()
+ 		if(GetSpecialization() == SPEC_MONK_WINDWALKER) then
+@@ -259,8 +211,5 @@ local tagStrings = {
+ 
+ 	['level'] = [[function(u)
+-		local l = UnitEffectiveLevel(u)
+-		if(UnitIsWildBattlePet(u) or UnitIsBattlePetCompanion(u)) then
+-			l = UnitBattlePetLevel(u)
+-		end
++		local l = UnitLevel(u)
+ 
+ 		if(l > 0) then
+@@ -336,5 +285,5 @@ local tagStrings = {
+ 				end
+ 			else
+-				return Hex(_COLORS.power[pType] or _COLORS.power.MANA)
++				return Hex(_COLORS.power[pType])
+ 			end
+ 		end
+@@ -473,5 +422,5 @@ local tagStrings = {
+ }
+ 
+-local tags = setmetatable(
++local tagFuncs = setmetatable(
+ 	{
+ 		curhp = UnitHealth,
+@@ -507,7 +456,6 @@ local tags = setmetatable(
+ 			-- We don't want to clash with any custom envs
+ 			if(getfenv(val) == _G) then
+-				-- pcall is needed for cases when Blizz functions are passed as
+-				-- strings, for intance, 'UnitPowerMax', an attempt to set a
+-				-- custom env will result in an error
++				-- pcall is needed for cases when Blizz functions are passed as strings, for
++				-- intance, 'UnitPowerMax', an attempt to set a custom env will result in an error
+ 				pcall(setfenv, val, _PROXY)
+ 			end
+@@ -518,5 +466,5 @@ local tags = setmetatable(
+ )
+ 
+-_ENV._TAGS = tags
++_ENV._TAGS = tagFuncs
+ 
+ local vars = setmetatable({}, {
+@@ -538,5 +486,4 @@ local tagEvents = {
+ 	['affix']               = 'UNIT_CLASSIFICATION_CHANGED',
+ 	['arcanecharges']       = 'UNIT_POWER_UPDATE PLAYER_TALENT_UPDATE',
+-	['arenaspec']           = 'ARENA_PREP_OPPONENT_SPECIALIZATIONS',
+ 	['chi']                 = 'UNIT_POWER_UPDATE PLAYER_TALENT_UPDATE',
+ 	['classification']      = 'UNIT_CLASSIFICATION_CHANGED',
+@@ -573,15 +520,11 @@ local tagEvents = {
+ 	['soulshards']          = 'UNIT_POWER_UPDATE',
+ 	['status']              = 'UNIT_HEALTH PLAYER_UPDATE_RESTING UNIT_CONNECTION',
+-	['threat']              = 'UNIT_THREAT_SITUATION_UPDATE',
+-	['threatcolor']         = 'UNIT_THREAT_SITUATION_UPDATE',
+ }
+ 
+ local unitlessEvents = {
+-	ARENA_PREP_OPPONENT_SPECIALIZATIONS = true,
+ 	GROUP_ROSTER_UPDATE = true,
+ 	NEUTRAL_FACTION_SELECT_RESULT = true,
+ 	PARTY_LEADER_CHANGED = true,
+ 	PLAYER_LEVEL_UP = true,
+-	PLAYER_TALENT_UPDATE = true,
+ 	PLAYER_TARGET_CHANGED = true,
+ 	PLAYER_UPDATE_RESTING = true,
+@@ -589,29 +532,50 @@ local unitlessEvents = {
+ }
+ 
+-local events = {}
++local eventFontStrings = {}
++local stringsToUpdate = {}
++
+ local eventFrame = CreateFrame('Frame')
+ eventFrame:SetScript('OnEvent', function(self, event, unit)
+-	local strings = events[event]
++	local strings = eventFontStrings[event]
+ 	if(strings) then
+-		for _, fs in next, strings do
+-			if(fs:IsVisible() and (unitlessEvents[event] or fs.parent.unit == unit or (fs.extraUnits and fs.extraUnits[unit]))) then
++		for fs in next, strings do
++			if(not stringsToUpdate[fs] and fs:IsVisible() and (unitlessEvents[event] or fs.parent.unit == unit or (fs.extraUnits and fs.extraUnits[unit]))) then
++				stringsToUpdate[fs] = true
++			end
++		end
++	end
++end)
++
++local eventTimer = 0
++local eventTimerThreshold = 0.25
++
++eventFrame:SetScript('OnUpdate', function(self, elapsed)
++	eventTimer = eventTimer + elapsed
++	if(eventTimer >= eventTimerThreshold) then
++		for fs in next, stringsToUpdate do
++			if(fs:IsVisible()) then
+ 				fs:UpdateTag()
+ 			end
+ 		end
++
++		table.wipe(stringsToUpdate)
++
++		eventTimer = 0
+ 	end
+ end)
+ 
+-local onUpdates = {}
+-local eventlessUnits = {}
++local timerFrames = {}
++local timerFontStrings = {}
+ 
+-local function createOnUpdate(timer)
+-	if(not onUpdates[timer]) then
++local function enableTimer(timer)
++	local frame = timerFrames[timer]
++	if(not frame) then
+ 		local total = timer
+-		local frame = CreateFrame('Frame')
+-		local strings = eventlessUnits[timer]
++		local strings = timerFontStrings[timer]
+ 
++		frame = CreateFrame('Frame')
+ 		frame:SetScript('OnUpdate', function(self, elapsed)
+ 			if(total >= timer) then
+-				for _, fs in next, strings do
++				for fs in next, strings do
+ 					if(fs.parent:IsShown() and unitExists(fs.parent.unit)) then
+ 						fs:UpdateTag()
+@@ -625,5 +589,14 @@ local function createOnUpdate(timer)
+ 		end)
+ 
+-		onUpdates[timer] = frame
++		timerFrames[timer] = frame
++	else
++		frame:Show()
++	end
++end
++
++local function disableTimer(timer)
++	local frame = timerFrames[timer]
++	if(frame) then
++		frame:Hide()
+ 	end
+ end
+@@ -642,47 +615,57 @@ local function Update(self)
+ end
+ 
+-local tagPool = {}
+-local funcPool = {}
+-local tmp = {}
++-- full tag syntax: '[prefix$>tag-name<$suffix(a,r,g,s)]'
++-- for a small test case see https://github.com/oUF-wow/oUF/pull/602
++local bracketData = {}
+ 
+-local function getBracketData(tag)
+-	-- full tag syntax: '[prefix$>tag-name<$suffix(a,r,g,s)]'
+-	local suffixEnd = (tag:match('()%(') or -1) - 1
++local function getBracketData(bracket)
++	local data = bracketData[bracket]
++	if(not data) then
++		local prefixEnd, prefixOffset = bracket:match('()$>'), 1
++		if(not prefixEnd) then
++			prefixEnd = 1
++		else
++			prefixEnd = prefixEnd - 1
++			prefixOffset = 3
++		end
+ 
+-	local prefixEnd, prefixOffset = tag:match('()$>'), 1
+-	if(not prefixEnd) then
+-		prefixEnd = 1
+-	else
+-		prefixEnd = prefixEnd - 1
+-		prefixOffset = 3
+-	end
++		local suffixEnd = (bracket:match('()%(', prefixOffset + 1) or -1) - 1
++		local suffixStart, suffixOffset = bracket:match('<$()', prefixEnd), 1
++		if(not suffixStart) then
++			suffixStart = suffixEnd + 1
++		else
++			suffixOffset = 3
++		end
+ 
+-	local suffixStart, suffixOffset = tag:match('<$()', prefixEnd), 1
+-	if(not suffixStart) then
+-		suffixStart = suffixEnd + 1
+-	else
+-		suffixOffset = 3
++		data = {
++			bracket:sub(prefixEnd + prefixOffset, suffixStart - suffixOffset),
++			prefixEnd,
++			suffixStart,
++			suffixEnd,
++			bracket:match('%((.-)%)', suffixOffset + 1),
++		}
++
++		bracketData[bracket] = data
+ 	end
+ 
+-	return tag:sub(prefixEnd + prefixOffset, suffixStart - suffixOffset), prefixEnd, suffixStart, suffixEnd, tag:match('%((.-)%)')
++	return data[1], data[2], data[3], data[4], data[5]
+ end
+ 
++local tagStringFuncs = {}
++local bracketFuncs = {}
++local invalidBrackets = {}
++local buffer = {}
++
+ local function getTagFunc(tagstr)
+-	local func = tagPool[tagstr]
++	local func = tagStringFuncs[tagstr]
+ 	if(not func) then
+-		local format, numTags = tagstr:gsub('%%', '%%%%'):gsub(_PATTERN, '%%s')
+-		local args = {}
+-		local idx = 1
+-
+-		local format_ = {}
+-		for i = 1, numTags do
+-			format_[i] = '%s'
+-		end
++		local format, num = tagstr:gsub('%%', '%%%%'):gsub(_PATTERN, '%%s')
++		local funcs = {}
+ 
+ 		for bracket in tagstr:gmatch(_PATTERN) do
+-			local tagFunc = funcPool[bracket] or tags[bracket:sub(2, -2)]
++			local tagFunc = bracketFuncs[bracket] or tagFuncs[bracket:sub(2, -2)]
+ 			if(not tagFunc) then
+ 				local tagName, prefixEnd, suffixStart, suffixEnd, customArgs = getBracketData(bracket)
+-				local tag = tags[tagName]
++				local tag = tagFuncs[tagName]
+ 				if(tag) then
+ 					if(prefixEnd ~= 1 or suffixStart - suffixEnd ~= 1) then
+@@ -717,21 +700,24 @@ local function getTagFunc(tagstr)
+ 					end
+ 
+-					funcPool[bracket] = tagFunc
++					bracketFuncs[bracket] = tagFunc
+ 				end
+ 			end
+ 
+-			if(tagFunc) then
+-				table.insert(args, tagFunc)
+-
+-				idx = idx + 1
+-			else
++			if(not tagFunc) then
+ 				nierror(string.format('Attempted to use invalid tag %s.', bracket))
+ 
+-				format_[idx] = bracket
+-				format = format:format(unpack(format_, 1, numTags))
+-				format_[idx] = '%s'
++				-- don't check for these earlier in the function because a valid tag under the same
++				-- name could've been created at some point
++				tagFunc = invalidBrackets[bracket]
++				if(not tagFunc) then
++					tagFunc = function()
++						return '|cffffffff' .. bracket .. '|r'
++					end
+ 
+-				numTags = numTags - 1
++					invalidBrackets[bracket] = tagFunc
++				end
+ 			end
++
++			table.insert(funcs, tagFunc)
+ 		end
+ 
+@@ -746,13 +732,14 @@ local function getTagFunc(tagstr)
+ 			_ENV._COLORS = parent.colors
+ 			_ENV._FRAME = parent
+-			for i, f in next, args do
+-				tmp[i] = f(unit, realUnit) or ''
++
++			for i, f in next, funcs do
++				buffer[i] = f(unit, realUnit) or ''
+ 			end
+ 
+-			-- We do 1, numTags because tmp can hold several unneeded variables.
+-			return self:SetFormattedText(format, unpack(tmp, 1, numTags))
++			-- we do 1 to num because buffer is shared by all tags and can hold several unneeded vars
++			self:SetFormattedText(format, unpack(buffer, 1, num))
+ 		end
+ 
+-		tagPool[tagstr] = func
++		tagStringFuncs[tagstr] = func
+ 	end
+ 
+@@ -760,20 +747,22 @@ local function getTagFunc(tagstr)
+ end
+ 
+-local function registerEvent(fontstr, event)
+-	if(not events[event]) then events[event] = {} end
++local function registerEvent(event, fs)
++	if(validateEvent(event)) then
++		if(not eventFontStrings[event]) then
++			eventFontStrings[event] = {}
++		end
+ 
+-	local isOK = xpcall(eventFrame.RegisterEvent, eventFrame, event)
+-	if(isOK) then
+-		table.insert(events[event], fontstr)
++		eventFontStrings[event][fs] = true
++
++		eventFrame:RegisterEvent(event)
+ 	end
+ end
+ 
+-local function registerEvents(fontstr, tagstr)
+-	for tag in tagstr:gmatch(_PATTERN) do
+-		tag = getBracketData(tag)
+-		local tagevents = tagEvents[tag]
++local function registerEvents(fs, ts)
++	for tag in ts:gmatch(_PATTERN) do
++		local tagevents = tagEvents[getBracketData(tag)]
+ 		if(tagevents) then
+ 			for event in tagevents:gmatch('%S+') do
+-				registerEvent(fontstr, event)
++				registerEvent(event, fs)
+ 			end
+ 		end
+@@ -781,36 +770,46 @@ local function registerEvents(fontstr, tagstr)
+ end
+ 
+-local function unregisterEvents(fontstr)
+-	for event, data in next, events do
+-		local index = 1
+-		local tagfsstr = data[index]
+-		while tagfsstr do
+-			if(tagfsstr == fontstr) then
+-				if(#data == 1) then
+-					eventFrame:UnregisterEvent(event)
+-				end
++local function unregisterEvents(fs)
++	for event, strings in next, eventFontStrings do
++		strings[fs] = nil
+ 
+-				table.remove(data, index)
+-			else
+-				index = index + 1
+-			end
++		if(not next(strings)) then
++			eventFrame:UnregisterEvent(event)
++		end
++	end
++end
++
++local function registerTimer(fs, timer)
++	if(not timerFontStrings[timer]) then
++		timerFontStrings[timer] = {}
++	end
+ 
+-			tagfsstr = data[index]
++	timerFontStrings[timer][fs] = true
++
++	enableTimer(timer)
++end
++
++local function unregisterTimer(fs)
++	for timer, strings in next, timerFontStrings do
++		strings[fs] = nil
++
++		if(not next(strings)) then
++			disableTimer(timer)
+ 		end
+ 	end
+ end
+ 
+-local taggedFS = {}
++local taggedFontStrings = {}
+ 
+---[[ Tags: frame:Tag(fs, tagstr, ...)
++--[[ Tags: frame:Tag(fs, ts, ...)
+ Used to register a tag on a unit frame.
+ 
+ * self   - the unit frame on which to register the tag
+ * fs     - the font string to display the tag (FontString)
+-* tagstr - the tag string (string)
++* ts     - the tag string (string)
+ * ...    - additional optional unitID(s) the tag should update for
+ --]]
+-local function Tag(self, fs, tagstr, ...)
+-	if(not fs or not tagstr) then return end
++local function Tag(self, fs, ts, ...)
++	if(not fs or not ts) then return end
+ 
+ 	if(not self.__tags) then
+@@ -818,26 +817,20 @@ local function Tag(self, fs, tagstr, ...)
+ 		table.insert(self.__elements, Update)
+ 	elseif(self.__tags[fs]) then
+-		-- We don't need to remove it from the __tags table as Untag handles
+-		-- that for us.
++		-- We don't need to remove it from the __tags table as Untag handles that for us.
+ 		self:Untag(fs)
+ 	end
+ 
+ 	fs.parent = self
+-	fs.UpdateTag = getTagFunc(tagstr)
++	fs.UpdateTag = getTagFunc(ts)
+ 
+ 	if(self.__eventless or fs.frequentUpdates) then
+-		local timer
++		local timer = 0.5
+ 		if(type(fs.frequentUpdates) == 'number') then
+ 			timer = fs.frequentUpdates
+-		else
+-			timer = .5
+ 		end
+ 
+-		if(not eventlessUnits[timer]) then eventlessUnits[timer] = {} end
+-		table.insert(eventlessUnits[timer], fs)
+-
+-		createOnUpdate(timer)
++		registerTimer(fs, timer)
+ 	else
+-		registerEvents(fs, tagstr)
++		registerEvents(fs, ts)
+ 
+ 		if(...) then
+@@ -852,5 +845,5 @@ local function Tag(self, fs, tagstr, ...)
+ 	end
+ 
+-	taggedFS[fs] = tagstr
++	taggedFontStrings[fs] = ts
+ 	self.__tags[fs] = true
+ end
+@@ -866,21 +859,9 @@ local function Untag(self, fs)
+ 
+ 	unregisterEvents(fs)
+-	for _, timers in next, eventlessUnits do
+-		local index = 1
+-		local fontstr = timers[index]
+-		while fontstr do
+-			if(fs == fontstr) then
+-				table.remove(timers, index)
+-			else
+-				index = index + 1
+-			end
+-
+-			fontstr = timers[index]
+-		end
+-	end
++	unregisterTimer(fs)
+ 
+ 	fs.UpdateTag = nil
+ 
+-	taggedFS[fs] = nil
++	taggedFontStrings[fs] = nil
+ 	self.__tags[fs] = nil
+ end
+@@ -892,5 +873,5 @@ end
+ 
+ oUF.Tags = {
+-	Methods = tags,
++	Methods = tagFuncs,
+ 	Events = tagEvents,
+ 	SharedEvents = unitlessEvents,
+@@ -899,19 +880,19 @@ oUF.Tags = {
+ 		if(not tag) then return end
+ 
+-		-- If a tag's name contains magic chars, there's a chance that
+-		-- string.match will fail to find the match.
++		-- if a tag's name contains magic chars, there's a chance that string.match will fail to
++		-- find the match
+ 		tag = '%[' .. tag:gsub('[%^%$%(%)%%%.%*%+%-%?]', '%%%1') .. '%]'
+ 
+-		for func in next, funcPool do
+-			if(strip(func):match(tag)) then
+-				funcPool[func] = nil
++		for bracket in next, bracketFuncs do
++			if(strip(bracket):match(tag)) then
++				bracketFuncs[bracket] = nil
+ 			end
+ 		end
+ 
+-		for tagstr, func in next, tagPool do
++		for tagstr, func in next, tagStringFuncs do
+ 			if(strip(tagstr):match(tag)) then
+-				tagPool[tagstr] = nil
++				tagStringFuncs[tagstr] = nil
+ 
+-				for fs in next, taggedFS do
++				for fs in next, taggedFontStrings do
+ 					if(fs.UpdateTag == func) then
+ 						fs.UpdateTag = getTagFunc(tagstr)
+@@ -928,10 +909,11 @@ oUF.Tags = {
+ 		if(not tag) then return end
+ 
+-		-- If a tag's name contains magic chars, there's a chance that
+-		-- string.match will fail to find the match.
++		-- if a tag's name contains magic chars, there's a chance that string.match will fail to
++		-- find the match
+ 		tag = '%[' .. tag:gsub('[%^%$%(%)%%%.%*%+%-%?]', '%%%1') .. '%]'
+-		for tagstr in next, tagPool do
++
++		for tagstr in next, tagStringFuncs do
+ 			if(strip(tagstr):match(tag)) then
+-				for fs, ts in next, taggedFS do
++				for fs, ts in next, taggedFontStrings do
+ 					if(ts == tagstr) then
+ 						unregisterEvents(fs)
+@@ -942,7 +924,13 @@ oUF.Tags = {
+ 		end
+ 	end,
++	SetEventUpdateTimer = function(self, timer)
++		if(not timer) then return end
++		if(not type(timer) == 'number') then return end
++
++		eventTimerThreshold = math.max(0.1, timer)
++	end,
+ }
+ 
+ oUF:RegisterMetaFunction('Tag', Tag)
+ oUF:RegisterMetaFunction('Untag', Untag)
+-oUF:RegisterMetaFunction('UpdateTags', Update)
++oUF:RegisterMetaFunction('UpdateTags', Update)
+\ No newline at end of file
+diff --git a/elements/threatindicator.lua b/elements/threatindicator.lua
+index 1cb1ece..6eb6fd3 100644
+--- a/elements/threatindicator.lua
++++ b/elements/threatindicator.lua
+@@ -16,5 +16,5 @@ A default texture will be applied if the widget is a Texture and doesn't have a
+ 
+ .feedbackUnit - The unit whose threat situation is being requested. If defined, it'll be passed as the first argument to
+-                [UnitThreatSituation](https://wow.gamepedia.com/API_UnitThreatSituation).
++                [GetThreatStatusColor](http://wowprogramming.com/docs/api/UnitThreatSituation.html).
+ 
+ ## Examples
+@@ -35,4 +35,18 @@ local Private = oUF.Private
+ local unitExists = Private.unitExists
+ 
++if not GetThreatStatusColor then
++	function GetThreatStatusColor(status)
++		if status == 3 then
++			return 1, 0, 0
++		elseif status == 2 then
++			return 1, .6, 0
++		elseif status == 1 then
++			return 1, 1, .47
++		else
++			return .69, .69, .69
++		end
++	end
++end
++
+ local function Update(self, event, unit)
+ 	if(unit ~= self.unit) then return end
+@@ -62,5 +76,5 @@ local function Update(self, event, unit)
+ 	local r, g, b
+ 	if(status and status > 0) then
+-		r, g, b = unpack(self.colors.threat[status])
++		r, g, b = GetThreatStatusColor(status)
+ 
+ 		if(element.SetVertexColor) then
+diff --git a/blizzard.lua b/blizzard.lua
+index d51114b..a468f54 100644
+--- a/blizzard.lua
++++ b/blizzard.lua
+@@ -8,6 +8,8 @@ local MAX_ARENA_ENEMIES = _G.MAX_ARENA_ENEMIES or 5
+ local MAX_BOSS_FRAMES = _G.MAX_BOSS_FRAMES or 5
+ 
+--- sourced from FrameXML/PartyMemberFrame.lua
+-local MAX_PARTY_MEMBERS = _G.MAX_PARTY_MEMBERS or 4
++-- sourced from Blizzard_FrameXMLBase/Shared/Constants.lua
++local MEMBERS_PER_RAID_GROUP = _G.MEMBERS_PER_RAID_GROUP or 5
++
++local isPartyHooked = false
+ 
+ local hiddenParent = CreateFrame('Frame', nil, UIParent)
+@@ -98,10 +100,15 @@ function oUF:DisableBlizzard(unit)
+ 		end
+ 	elseif(unit:match('party%d?$')) then
+-		local id = unit:match('party(%d)')
+-		if(id) then
+-			handleFrame('PartyMemberFrame' .. id)
+-		else
+-			for i = 1, MAX_PARTY_MEMBERS do
+-				handleFrame(string.format('PartyMemberFrame%d', i))
++		if(not isPartyHooked) then
++			isPartyHooked = true
++
++			handleFrame(PartyFrame)
++
++			for frame in PartyFrame.PartyMemberFramePool:EnumerateActive() do
++				handleFrame(frame, true)
++			end
++
++			for i = 1, MEMBERS_PER_RAID_GROUP do
++				handleFrame('CompactPartyFrameMember' .. i)
+ 			end
+ 		end
+@@ -119,14 +126,16 @@ function oUF:DisableBlizzard(unit)
+ 		_G.Arena_LoadUI = function() end
+ 		SetCVar('showArenaEnemyFrames', '0', 'SHOW_ARENA_ENEMY_FRAMES_TEXT')
+-	elseif(unit:match('nameplate%d+$')) then
+-		local frame = C_NamePlate.GetNamePlateForUnit(unit)
+-		if(frame and frame.UnitFrame) then
+-			if(not frame.UnitFrame.isHooked) then
+-				frame.UnitFrame:HookScript('OnShow', insecureOnShow)
+-				frame.UnitFrame.isHooked = true
+-			end
+-
+-			handleFrame(frame.UnitFrame, true)
+-		end
+ 	end
+ end
++
++function oUF:DisableNamePlate(frame)
++	if(not(frame and frame.UnitFrame)) then return end
++	if(frame.UnitFrame:IsForbidden()) then return end
++
++	if(not frame.UnitFrame.isHooked) then
++		frame.UnitFrame:HookScript('OnShow', insecureOnShow)
++		frame.UnitFrame.isHooked = true
++	end
++
++	handleFrame(frame.UnitFrame, true)
++end
+\ No newline at end of file
+diff --git a/colors.lua b/colors.lua
+index 9c610d4..dd4e60b 100644
+--- a/colors.lua
++++ b/colors.lua
+@@ -1,3 +1,3 @@
+-local _, ns = ...
++local parent, ns = ...
+ local oUF = ns.oUF
+ local Private = oUF.Private
+@@ -15,7 +15,8 @@ local colors = {
+ 	tapped = {0.6, 0.6, 0.6},
+ 	runes = {
+-		{247 / 255, 65 / 255, 57 / 255}, -- blood
+-		{148 / 255, 203 / 255, 247 / 255}, -- frost
+-		{173 / 255, 235 / 255, 66 / 255}, -- unholy
++		{1, 0, 0},   -- blood
++		{0, 1, 1},   -- frost
++		{0, .5, 0},  -- unholy
++		{.9, .1, 1}, -- death
+ 	},
+ 	selection = {
+@@ -39,5 +40,9 @@ local colors = {
+ 	reaction = {},
+ 	power = {},
+-	threat = {},
++	happiness = {
++		[1] = {1, 0, 0}, -- need.... | unhappy
++		[2] = {1, 1, 0}, -- new..... | content
++		[3] = {0, 1, 0}, -- colors.. | happy
++	},
+ }
+ 
+@@ -45,7 +50,7 @@ local colors = {
+ -- globals makes SPICE FLOW!
+ local function customClassColors()
+-	if(_G.CUSTOM_CLASS_COLORS) then
++	if(CUSTOM_CLASS_COLORS) then
+ 		local function updateColors()
+-			for classToken, color in next, _G.CUSTOM_CLASS_COLORS do
++			for classToken, color in next, CUSTOM_CLASS_COLORS do
+ 				colors.class[classToken] = {color.r, color.g, color.b}
+ 			end
+@@ -57,5 +62,5 @@ local function customClassColors()
+ 
+ 		updateColors()
+-		_G.CUSTOM_CLASS_COLORS:RegisterCallback(updateColors)
++		CUSTOM_CLASS_COLORS:RegisterCallback(updateColors)
+ 
+ 		return true
+@@ -64,5 +69,5 @@ end
+ 
+ if(not customClassColors()) then
+-	for classToken, color in next, _G.RAID_CLASS_COLORS do
++	for classToken, color in next, RAID_CLASS_COLORS do
+ 		colors.class[classToken] = {color.r, color.g, color.b}
+ 	end
+@@ -78,9 +83,9 @@ if(not customClassColors()) then
+ end
+ 
+-for debuffType, color in next, _G.DebuffTypeColor do
++for debuffType, color in next, DebuffTypeColor do
+ 	colors.debuff[debuffType] = {color.r, color.g, color.b}
+ end
+ 
+-for eclass, color in next, _G.FACTION_BAR_COLORS do
++for eclass, color in next, FACTION_BAR_COLORS do
+ 	colors.reaction[eclass] = {color.r, color.g, color.b}
+ end
+@@ -91,6 +96,6 @@ for power, color in next, PowerBarColor do
+ 			colors.power[power] = {}
+ 
+-			for index, color_ in next, color do
+-				colors.power[power][index] = {color_.r, color_.g, color_.b}
++			for index, color in next, color do
++				colors.power[power][index] = {color.r, color.g, color.b}
+ 			end
+ 		else
+@@ -118,12 +123,4 @@ colors.power[17] = colors.power.FURY
+ colors.power[18] = colors.power.PAIN
+ 
+--- alternate power, sourced from FrameXML/CompactUnitFrame.lua
+-colors.power.ALTERNATE = {0.7, 0.7, 0.6}
+-colors.power[10] = colors.power.ALTERNATE
+-
+-for i = 0, 3 do
+-	colors.threat[i] = {GetThreatStatusColor(i)}
+-end
+-
+ local function colorsAndPercent(a, b, ...)
+ 	if(a <= 0 or b == 0) then
+@@ -270,3 +267,3 @@ oUF.useHCYColorGradient = false
+ 
+ frame_metatable.__index.colors = colors
+-frame_metatable.__index.ColorGradient = oUF.ColorGradient
++frame_metatable.__index.ColorGradient = oUF.ColorGradient
+\ No newline at end of file
+diff --git a/events.lua b/events.lua
+index a5aece9..1fb5c67 100644
+--- a/events.lua
++++ b/events.lua
+@@ -192,3 +192,3 @@ function frame_metatable.__index:UnregisterEvent(event, func)
+ 		unregisterEvent(self, event)
+ 	end
+-end
++end
+\ No newline at end of file
+diff --git a/factory.lua b/factory.lua
+index 2e2cf41..f862eba 100644
+--- a/factory.lua
++++ b/factory.lua
+@@ -1,3 +1,3 @@
+-local _, ns = ...
++local parent, ns = ...
+ local oUF = ns.oUF
+ local Private = oUF.Private
+@@ -5,67 +5,44 @@ local Private = oUF.Private
+ local argcheck = Private.argcheck
+ 
+-local queue = {}
+-local factory = CreateFrame('Frame')
+-factory:SetScript('OnEvent', function(self, event, ...)
++local _QUEUE = {}
++local _FACTORY = CreateFrame'Frame'
++_FACTORY:SetScript('OnEvent', function(self, event, ...)
+ 	return self[event](self, event, ...)
+ end)
+ 
+-factory:RegisterEvent('PLAYER_LOGIN')
+-factory.active = true
++_FACTORY:RegisterEvent'PLAYER_LOGIN'
++_FACTORY.active = true
+ 
+-function factory:PLAYER_LOGIN()
++function _FACTORY:PLAYER_LOGIN()
+ 	if(not self.active) then return end
+ 
+-	for _, func in next, queue do
++	for _, func in next, _QUEUE do
+ 		func(oUF)
+ 	end
+ 
+ 	-- Avoid creating dupes.
+-	table.wipe(queue)
++	wipe(_QUEUE)
+ end
+ 
+---[[ Factory: oUF:Factory(func)
+-Used to call a function directly if the current character is logged in and the factory is active. Else the function is
+-queued up to be executed at a later time (upon PLAYER_LOGIN by default).
+-
+-* self - the global oUF object
+-* func - function to be executed or delayed (function)
+---]]
+ function oUF:Factory(func)
+ 	argcheck(func, 2, 'function')
+ 
+ 	-- Call the function directly if we're active and logged in.
+-	if(IsLoggedIn() and factory.active) then
++	if(IsLoggedIn() and _FACTORY.active) then
+ 		return func(self)
+ 	else
+-		table.insert(queue, func)
++		table.insert(_QUEUE, func)
+ 	end
+ end
+ 
+---[[ Factory: oUF:EnableFactory()
+-Used to enable the factory.
+-
+-* self - the global oUF object
+---]]
+ function oUF:EnableFactory()
+-	factory.active = true
++	_FACTORY.active = true
+ end
+ 
+---[[ Factory: oUF:DisableFactory()
+-Used to disable the factory.
+-
+-* self - the global oUF object
+---]]
+ function oUF:DisableFactory()
+-	factory.active = nil
++	_FACTORY.active = nil
+ end
+ 
+---[[ Factory: oUF:RunFactoryQueue()
+-Used to try to execute queued up functions. The current player must be logged in and the factory must be active for
+-this to succeed.
+-
+-* self - the global oUF object
+---]]
+ function oUF:RunFactoryQueue()
+-	factory:PLAYER_LOGIN()
+-end
++	_FACTORY:PLAYER_LOGIN()
++end
+\ No newline at end of file
+diff --git a/finalize.lua b/finalize.lua
+index 55119b8..dec0bc1 100644
+--- a/finalize.lua
++++ b/finalize.lua
+@@ -1,4 +1,4 @@
+-local _, ns = ...
++local parent, ns = ...
+ 
+ -- It's named Private for a reason!
+-ns.oUF.Private = nil
++ns.oUF.Private = nil
+\ No newline at end of file
+diff --git a/init.lua b/init.lua
+index 3684275..dabbd5d 100644
+--- a/init.lua
++++ b/init.lua
+@@ -1,3 +1,3 @@
+-local _, ns = ...
++local parent, ns = ...
+ ns.oUF = {}
+-ns.oUF.Private = {}
++ns.oUF.Private = {}
+\ No newline at end of file
+diff --git a/ouf.lua b/ouf.lua
+index 22bd105..578c6d2 100644
+--- a/ouf.lua
++++ b/ouf.lua
+@@ -1,5 +1,5 @@
+ local parent, ns = ...
+ local global = GetAddOnMetadata(parent, 'X-oUF')
+-local _VERSION = '@project-version@'
++local _VERSION = '10.1.1'
+ if(_VERSION:find('project%-version')) then
+ 	_VERSION = 'devel'
+@@ -25,23 +25,4 @@ PetBattleFrameHider:SetFrameStrata('LOW')
+ RegisterStateDriver(PetBattleFrameHider, 'visibility', '[petbattle] hide; show')
+ 
+--- updating of "invalid" units.
+-local function enableTargetUpdate(object)
+-	object.onUpdateFrequency = object.onUpdateFrequency or .5
+-	object.__eventless = true
+-
+-	local total = 0
+-	object:SetScript('OnUpdate', function(self, elapsed)
+-		if(not self.unit) then
+-			return
+-		elseif(total > self.onUpdateFrequency) then
+-			self:UpdateAllElements('OnUpdate')
+-			total = 0
+-		end
+-
+-		total = total + elapsed
+-	end)
+-end
+-Private.enableTargetUpdate = enableTargetUpdate
+-
+ local function updateActiveUnit(self, event)
+ 	-- Calculate units to work with
+@@ -263,4 +244,16 @@ local function updateRaid(self, event)
+ end
+ 
++-- boss6-8 exsist in some encounters, but unit event registration seems to be
++-- completely broken for them, so instead we use OnUpdate to update them.
++local eventlessUnits = {
++	boss6 = true,
++	boss7 = true,
++	boss8 = true,
++}
++
++local function isEventlessUnit(unit)
++	return unit:match('%w+target') or eventlessUnits[unit]
++end
++
+ local function initObject(unit, style, styleFunc, header, ...)
+ 	local num = select('#', ...)
+@@ -270,4 +263,10 @@ local function initObject(unit, style, styleFunc, header, ...)
+ 		local suffix = object:GetAttribute('unitsuffix')
+ 
++		-- Handle the case where someone has modified the unitsuffix attribute in
++		-- oUF-initialConfigFunction.
++		if(suffix and not objectUnit:match(suffix)) then
++			objectUnit = objectUnit .. suffix
++		end
++
+ 		object.__elements = {}
+ 		object.style = style
+@@ -286,13 +285,7 @@ local function initObject(unit, style, styleFunc, header, ...)
+ 		object:RegisterEvent('PLAYER_ENTERING_WORLD', evalUnitAndUpdate, true)
+ 
+-		-- Handle the case where someone has modified the unitsuffix attribute in
+-		-- oUF-initialConfigFunction.
+-		if(suffix and not objectUnit:match(suffix)) then
+-			objectUnit = objectUnit .. suffix
+-		end
+-
+-		if(not (suffix == 'target' or objectUnit and objectUnit:match('target'))) then
+-			object:RegisterEvent('UNIT_ENTERED_VEHICLE', updateActiveUnit)
+-			object:RegisterEvent('UNIT_EXITED_VEHICLE', updateActiveUnit)
++		if(not isEventlessUnit(objectUnit)) then
++			object:RegisterEvent('UNIT_ENTERED_VEHICLE', evalUnitAndUpdate)
++			object:RegisterEvent('UNIT_EXITED_VEHICLE', evalUnitAndUpdate)
+ 
+ 			-- We don't need to register UNIT_PET for the player unit. We register it
+@@ -308,13 +301,8 @@ local function initObject(unit, style, styleFunc, header, ...)
+ 			object:SetAttribute('*type1', 'target')
+ 			object:SetAttribute('*type2', 'togglemenu')
++			object:SetAttribute('toggleForVehicle', true)
+ 
+-			-- No need to enable this for *target frames.
+-			if(not (unit:match('target') or suffix == 'target')) then
+-				object:SetAttribute('toggleForVehicle', true)
+-			end
+-
+-			-- Other boss and target units are handled by :HandleUnit().
+-			if(suffix == 'target') then
+-				enableTargetUpdate(object)
++			if(isEventlessUnit(objectUnit)) then
++				oUF:HandleEventlessUnit(object)
+ 			else
+ 				oUF:HandleUnit(object)
+@@ -334,5 +322,5 @@ local function initObject(unit, style, styleFunc, header, ...)
+ 
+ 			if(suffix == 'target') then
+-				enableTargetUpdate(object)
++				oUF:HandleEventlessUnit(object)
+ 			end
+ 		end
+@@ -652,5 +640,5 @@ do
+ 		local header = CreateFrame('Frame', name, PetBattleFrameHider, template)
+ 
+-		header:SetAttribute('template', 'SecureUnitButtonTemplate, SecureHandlerStateTemplate, SecureHandlerEnterLeaveTemplate')
++		header:SetAttribute('template', 'SecureUnitButtonTemplate, SecureHandlerStateTemplate, SecureHandlerEnterLeaveTemplate, SecureHandlerShowHideTemplate, SecureHandlerMouseUpDownTemplate')
+ 		for i = 1, select('#', ...), 2 do
+ 			local att, val = select(i, ...)
+@@ -690,10 +678,11 @@ do
+ 		]])
+ 		header:SetAttribute('_initialAttribute-_onstate-vehicleui', [[
+-			local unit = self:GetAttribute('unit')
+-			if(newstate == 'vehicle' and unit and UnitPlayerOrPetInRaid(unit) and not UnitTargetsVehicleInRaidUI(unit)) then
+-				self:SetAttribute('toggleForVehicle', false)
+-			else
+-				self:SetAttribute('toggleForVehicle', true)
+-			end
++			--local unit = self:GetAttribute('unit')
++			--if(newstate == 'vehicle' and unit and UnitPlayerOrPetInRaid(unit) and not UnitTargetsVehicleInRaidUI(unit)) then
++			--	self:SetAttribute('toggleForVehicle', false)
++			--else
++			--	self:SetAttribute('toggleForVehicle', true)
++			--end
++			self:SetAttribute('toggleForVehicle', true)
+ 		]])
+ 		header:SetAttribute('oUF-headerType', isPetHeader and 'pet' or 'group')
+@@ -735,5 +724,5 @@ oUF implements some of its own attributes. These can be supplied by the layout,
+ * oUF-enableArenaPrep - can be used to toggle arena prep support. Defaults to true (boolean)
+ --]]
+-function oUF:Spawn(unit, overrideName)
++function oUF:Spawn(unit, overrideName, noHandle)
+ 	argcheck(unit, 2, 'string')
+ 	if(not style) then return error('Unable to create frame. No styles have been registered.') end
+@@ -745,5 +734,5 @@ function oUF:Spawn(unit, overrideName)
+ 	Private.UpdateUnits(object, unit)
+ 
+-	self:DisableBlizzard(unit)
++	if not noHandle then self:DisableBlizzard(unit) end
+ 	walkObject(object, unit)
+ 
+@@ -777,9 +766,5 @@ function oUF:SpawnNamePlates(namePrefix, nameplateCallback, nameplateCVars)
+ 	-- driver to create, update, and remove Blizz nameplates.
+ 	-- Disable only not forbidden nameplates.
+-	NamePlateDriverFrame:HookScript('OnEvent', function(_, event, unit)
+-		if(event == 'NAME_PLATE_UNIT_ADDED' and unit) then
+-			self:DisableBlizzard(unit)
+-		end
+-	end)
++	hooksecurefunc(NamePlateDriverFrame, 'AcquireUnitFrame', self.DisableNamePlate)
+ 
+ 	local eventHandler = CreateFrame('Frame', 'oUF_NamePlateDriver')
+@@ -897,3 +882,3 @@ if(global) then
+ 		_G[global] = oUF
+ 	end
+-end
++end
+\ No newline at end of file
+diff --git a/private.lua b/private.lua
+index cc61027..7225fb3 100644
+--- a/private.lua
++++ b/private.lua
+@@ -87,3 +87,3 @@ function Private.isUnitEvent(event, unit)
+ 
+ 	return isOK
+-end
++end
+\ No newline at end of file
+diff --git a/units.lua b/units.lua
+index 9f5f260..821df0d 100644
+--- a/units.lua
++++ b/units.lua
+@@ -3,5 +3,5 @@ local oUF = ns.oUF
+ local Private = oUF.Private
+ 
+-local enableTargetUpdate = Private.enableTargetUpdate
++local unitExists = Private.unitExists
+ 
+ local function updateArenaPreparationElements(self, event, elementName, specID)
+@@ -47,20 +47,20 @@ local function updateArenaPreparationElements(self, event, elementName, specID)
+ 		else
+ 			-- this section just replicates the color options available to the Health and Power elements
+-			local r, g, b, t, _
++			local r, g, b, color, _
+ 			-- if(element.colorPower and elementName == 'Power') then
+ 				-- FIXME: no idea if we can get power type here without the unit
+ 			if(element.colorClass) then
+ 				local _, _, _, _, _, class = GetSpecializationInfoByID(specID)
+-				t = self.colors.class[class]
++				color = self.colors.class[class]
+ 			elseif(element.colorReaction) then
+-				t = self.colors.reaction[2]
++				color = self.colors.reaction[2]
+ 			elseif(element.colorSmooth) then
+ 				_, _, _, _, _, _, r, g, b = unpack(element.smoothGradient or self.colors.smooth)
+ 			elseif(element.colorHealth and elementName == 'Health') then
+-				t = self.colors.health
++				color = self.colors.health
+ 			end
+ 
+-			if(t) then
+-				r, g, b = t[1], t[2], t[3]
++			if(color) then
++				r, g, b = color[1], color[2], color[3]
+ 			end
+ 
+@@ -186,10 +186,60 @@ function oUF:HandleUnit(object, unit)
+ 	elseif(unit:match('arena%d?$')) then
+ 		object:RegisterEvent('ARENA_OPPONENT_UPDATE', object.UpdateAllElements, true)
+-		object:RegisterEvent('ARENA_PREP_OPPONENT_SPECIALIZATIONS', updateArenaPreparation, true)
+-		object:SetAttribute('oUF-enableArenaPrep', true)
++		--object:RegisterEvent('ARENA_PREP_OPPONENT_SPECIALIZATIONS', updateArenaPreparation, true)
++		--object:SetAttribute('oUF-enableArenaPrep', true)
+ 		-- the event handler only fires for visible frames, so we have to hook it for arena prep
+-		object:HookScript('OnEvent', updateArenaPreparation)
+-	elseif(unit:match('%w+target')) then
+-		enableTargetUpdate(object)
++		--object:HookScript('OnEvent', updateArenaPreparation)
+ 	end
+ end
++
++local eventlessObjects = {}
++local onUpdates = {}
++
++local function createOnUpdate(timer)
++	if(not onUpdates[timer]) then
++		local frame = CreateFrame('Frame')
++		local objects = eventlessObjects[timer]
++
++		frame:SetScript('OnUpdate', function(self, elapsed)
++			self.elapsed = (self.elapsed or 0) + elapsed
++			if(self.elapsed > timer) then
++				for _, object in next, objects do
++					if(object.unit and unitExists(object.unit)) then
++						object:UpdateAllElements('OnUpdate')
++					end
++				end
++
++				self.elapsed = 0
++			end
++		end)
++
++		onUpdates[timer] = frame
++	end
++end
++
++function oUF:HandleEventlessUnit(object)
++	object.__eventless = true
++
++	-- It's impossible to set onUpdateFrequency before the frame is created, so
++	-- by default all eventless frames are created with the 0.5s timer.
++	-- To change it you'll need to call oUF:HandleEventlessUnit(frame) one more
++	-- time from the layout code after oUF:Spawn(unit) returns the frame.
++	local timer = object.onUpdateFrequency or 0.5
++
++	-- Remove it, in case it's registered with another timer previously
++	for t, objects in next, eventlessObjects do
++		if(t ~= timer) then
++			for i, obj in next, objects do
++				if(obj == object) then
++					table.remove(objects, i)
++					break
++				end
++			end
++		end
++	end
++
++	if(not eventlessObjects[timer]) then eventlessObjects[timer] = {} end
++	table.insert(eventlessObjects[timer], object)
++
++	createOnUpdate(timer)
++end
+\ No newline at end of file

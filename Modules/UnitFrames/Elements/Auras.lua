@@ -138,8 +138,8 @@ function UF.PostUpdateIcon(element, unit, button, _, _, duration, expiration, de
 	end
 
 	if element.showDebuffType and button.isDebuff then
-		local color = oUF.colors.debuff[debuffType] or oUF.colors.debuff.none
-		button.iconbg:SetBackdropBorderColor(color[1], color[2], color[3])
+		local color = oUF.colors.dispel[debuffType] or oUF.colors.dispel.none
+		button.iconbg:SetBackdropBorderColor(color:GetRGB())
 	else
 		button.iconbg:SetBackdropBorderColor(0, 0, 0)
 	end

@@ -4,19 +4,33 @@ local oUF = ns.oUF
 local UF = Core:GetModule("UnitFrames")
 
 -- Custom colors
-oUF.colors.smooth = {1, 0, 0, .85, .8, .45, .1, .1, .1}
-oUF.colors.debuff.none = {0, 0, 0}
+oUF.colors.health:SetCurve({
+	[0] = CreateColor(1, 0, 0),
+	[.5] = CreateColor(.85, .8, .45),
+	[1] = CreateColor(.1, .1, .1),
+})
+oUF.colors.dispel.none = oUF:CreateColor(0, 0, 0)
+oUF.colors.runes[1]:SetRGB(1, 0, 0)
+oUF.colors.runes[2]:SetRGB(0, 1, 1)
+oUF.colors.runes[3]:SetRGB(0, .5, 0)
+oUF.colors.runes[4] = oUF:CreateColor(.9, .1, 1)
 
-local function ReplacePowerColor(name, index, color)
-	oUF.colors.power[name] = color
-	oUF.colors.power[index] = oUF.colors.power[name]
+local function ReplacePowerColor(name, index, r, g, b)
+	local color = oUF.colors.power[name]
+	if color then
+		color:SetRGB(r, g, b)
+	else
+		color = oUF:CreateColor(r, g, b)
+		oUF.colors.power[name] = color
+	end
+	oUF.colors.power[index] = color
 end
-ReplacePowerColor("MANA", 0, {0, .4, 1})
-ReplacePowerColor("SOUL_SHARDS", 7, {.58, .51, .79})
-ReplacePowerColor("HOLY_POWER", 9, {.88, .88, .06})
-ReplacePowerColor("CHI", 12, {0, 1, .59})
-ReplacePowerColor("ARCANE_CHARGES", 16, {.41, .8, .94})
-ReplacePowerColor("SHADOW_ORBS", 28, {.61, .38, 1})
+ReplacePowerColor("MANA", 0, 0, .4, 1)
+ReplacePowerColor("SOUL_SHARDS", 7, .58, .51, .79)
+ReplacePowerColor("HOLY_POWER", 9, .88, .88, .06)
+ReplacePowerColor("CHI", 12, 0, 1, .59)
+ReplacePowerColor("ARCANE_CHARGES", 16, .41, .8, .94)
+ReplacePowerColor("SHADOW_ORBS", 28, .61, .38, 1)
 
 function UF:UpdatePowerBarColor(frame, force)
 	local power = frame.Power

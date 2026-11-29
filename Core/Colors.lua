@@ -3,6 +3,27 @@ local Core, Config, L, DB = unpack(ns)
 local type, select, unpack = type, select, unpack
 local format = string.format
 
+Core.RedYellowGreenCurve = C_CurveUtil.CreateColorCurve()
+Core.RedYellowGreenCurve:SetType(Enum.LuaCurveType.Linear)
+Core.RedYellowGreenCurve:AddPoint(0, CreateColor(1, 0, 0))
+Core.RedYellowGreenCurve:AddPoint(.5, CreateColor(1, 1, 0))
+Core.RedYellowGreenCurve:AddPoint(1, CreateColor(0, 1, 0))
+
+function Core.GetUnitFrameColor(unit, colors)
+	local color
+	if UnitIsPlayer(unit) then
+		local _, class = UnitClass(unit)
+		if issecretvalue(class) then
+			color = C_ClassColor.GetClassColor(class)
+		else
+			color = colors.class[class]
+		end
+	else
+		color = colors.reaction[UnitReaction(unit, "player")]
+	end
+	return color or WHITE_FONT_COLOR
+end
+
 function Core.HexRGB(r, g, b)
 	if r then
 		if type(r) == "table" then

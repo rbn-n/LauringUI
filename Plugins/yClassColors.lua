@@ -1,6 +1,5 @@
 local _, ns = ...
 local B, C, L, DB = unpack(ns)
-local oUF = ns.oUF
 ----------------------------
 -- yClassColors, by yleaf
 -- NDui MOD
@@ -22,12 +21,6 @@ end
 local function diffColor(level)
 	return B.HexRGB(GetQuestDifficultyColor(level))
 end
-
-local rankColor = {
-	1, 0, 0,
-	1, 1, 0,
-	0, 1, 0
-}
 
 -- Guild
 hooksecurefunc("GuildStatus_Update", function()
@@ -56,10 +49,8 @@ hooksecurefunc("GuildStatus_Update", function()
 			if fullName and online then
 				local r, g, b = classColor(class, true)
 				_G["GuildFrameGuildStatusButton"..i.."Name"]:SetTextColor(r, g, b)
-				local lr, lg, lb = oUF:RGBColorGradient(rankIndex, 10, unpack(rankColor))
-				if lr then
-					_G["GuildFrameGuildStatusButton"..i.."Rank"]:SetTextColor(lr, lg, lb)
-				end
+				local rankColor = B.RedYellowGreenCurve:Evaluate(Clamp(rankIndex / 10, 0, 1))
+				_G["GuildFrameGuildStatusButton"..i.."Rank"]:SetTextColor(rankColor:GetRGB())
 			end
 		end
 	end

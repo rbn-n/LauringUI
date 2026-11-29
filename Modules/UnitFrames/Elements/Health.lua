@@ -183,7 +183,6 @@ end
 
 function UF.HealthPostUpdateClassColored(element, unit, cur, max)
     local self = element.__owner
-    local r, g, b
 
     local disconnected = not UnitIsConnected(unit)
     local dead = UnitIsDead(unit)
@@ -202,25 +201,7 @@ function UF.HealthPostUpdateClassColored(element, unit, cur, max)
         return
     end
 
-    if UnitIsPlayer(unit) then
-        local class = select(2, UnitClass(unit))
-        local color = self.colors.class[class]
-        if color then
-            r, g, b = color[1], color[2], color[3]
-        end
-    else
-        local reaction = UnitReaction(unit, "player")
-        if reaction then
-            local color = self.colors.reaction[reaction]
-            if color then
-                r, g, b = color[1], color[2], color[3]
-            end
-        end
-    end
-
-    if not r then
-        r, g, b = 1, 1, 1
-    end
+    local r, g, b = Core.GetUnitFrameColor(unit, self.colors):GetRGB()
 
     element:SetStatusBarColor(.1, .1, .1, 0.7)
     element.bg:SetVertexColor(r, g, b, 0.35)

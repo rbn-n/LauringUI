@@ -2,7 +2,7 @@ local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
 local UF = Core:GetModule("UnitFrames")
 
-function UF.PostUpdateClassPower(element, cur, max, diff, powerType)
+function UF.PostUpdateClassPower(element, cur, max, _, maxChanged, powerType)
 	if not cur or cur == 0 then
 		for i = 1, 6 do
 			element[i].bg:Hide()
@@ -13,7 +13,7 @@ function UF.PostUpdateClassPower(element, cur, max, diff, powerType)
 		end
 	end
 
-	if diff then
+	if maxChanged then
 		for i = 1, max do
 			element[i]:SetWidth((element.__owner.ClassPowerBar:GetWidth() - (max - 1) * Config.Margin) / max)
 		end
@@ -27,7 +27,7 @@ function UF.PostUpdateClassPower(element, cur, max, diff, powerType)
 		local r, g, b = 1, 0, 0
 		if element.thisColor == 2 then
 			local color = element.__owner.colors.power[powerType]
-			r, g, b = color[1], color[2], color[3]
+			r, g, b = color:GetRGB()
 		end
 		for i = 1, #element do
 			element[i]:SetStatusBarColor(r, g, b)

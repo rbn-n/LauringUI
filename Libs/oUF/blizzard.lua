@@ -1,26 +1,21 @@
 local _, ns = ...
 local oUF = ns.oUF
+local Private = oUF.Private
 
--- sourced from Blizzard_ArenaUI/Blizzard_ArenaUI.lua
-local MAX_ARENA_ENEMIES = _G.MAX_ARENA_ENEMIES or 5
+local GameVersion = Private.GameVersion
 
--- sourced from FrameXML/TargetFrame.lua
+-- sourced from Blizzard_UnitFrame/Mainline/TargetFrame.lua
 local MAX_BOSS_FRAMES = _G.MAX_BOSS_FRAMES or 5
 
 -- sourced from Blizzard_FrameXMLBase/Shared/Constants.lua
 local MEMBERS_PER_RAID_GROUP = _G.MEMBERS_PER_RAID_GROUP or 5
 
+local isPlayerHooked = false
+local isArenaHooked = false
+local isBossHooked = false
 local isPartyHooked = false
 
-local hiddenParent = CreateFrame('Frame', nil, UIParent)
-hiddenParent:SetAllPoints()
-hiddenParent:Hide()
-
-local function insecureOnShow(self)
-	self:Hide()
-end
-
-local function handleFrame(baseName, doNotReparent)
+local function handleFrame(baseName)
 	local frame
 	if(type(baseName) == 'string') then
 		frame = _G[baseName]
@@ -30,35 +25,51 @@ local function handleFrame(baseName, doNotReparent)
 
 	if(frame) then
 		frame:UnregisterAllEvents()
-		frame:Hide()
+		frame:SetRolesets('alwaysBlocked')
 
-		if(not doNotReparent) then
-			frame:SetParent(hiddenParent)
-		end
-
-		local health = frame.healthBar or frame.healthbar
+		local health = frame.healthBar or frame.healthbar or frame.HealthBar or (frame.HealthBarsContainer and frame.HealthBarsContainer.healthBar)
 		if(health) then
 			health:UnregisterAllEvents()
 		end
 
-		local power = frame.manabar
+		local power = frame.manabar or frame.ManaBar
 		if(power) then
 			power:UnregisterAllEvents()
 		end
 
-		local spell = frame.castBar or frame.spellbar
-		if(spell) then
-			spell:UnregisterAllEvents()
+		local castbar = frame.castBar or frame.spellbar or frame.CastingBarFrame or (frame.CastBarsContainer and frame.CastBarsContainer.castBar)
+		if(castbar) then
+			castbar:UnregisterAllEvents()
 		end
 
-		local altpowerbar = frame.powerBarAlt
+		local altpowerbar = frame.powerBarAlt or frame.PowerBarAlt
 		if(altpowerbar) then
 			altpowerbar:UnregisterAllEvents()
 		end
 
-		local buffFrame = frame.BuffFrame
+		local buffFrame = frame.BuffFrame or frame.AurasFrame
 		if(buffFrame) then
 			buffFrame:UnregisterAllEvents()
+		end
+
+		local petFrame = frame.petFrame or frame.PetFrame
+		if(petFrame) then
+			petFrame:UnregisterAllEvents()
+		end
+
+		local totFrame = frame.totFrame
+		if(totFrame) then
+			totFrame:UnregisterAllEvents()
+		end
+
+		local ccRemoverFrame = frame.CcRemoverFrame
+		if(ccRemoverFrame) then
+			ccRemoverFrame:UnregisterAllEvents()
+		end
+
+		local debuffFrame = frame.DebuffFrame
+		if(debuffFrame) then
+			debuffFrame:UnregisterAllEvents()
 		end
 	end
 end
@@ -69,33 +80,40 @@ function oUF:DisableBlizzard(unit)
 	if(unit == 'player') then
 		handleFrame(PlayerFrame)
 
-		-- For the damn vehicle support:
-		PlayerFrame:RegisterEvent('PLAYER_ENTERING_WORLD')
-		PlayerFrame:RegisterEvent('UNIT_ENTERING_VEHICLE')
-		PlayerFrame:RegisterEvent('UNIT_ENTERED_VEHICLE')
-		PlayerFrame:RegisterEvent('UNIT_EXITING_VEHICLE')
-		PlayerFrame:RegisterEvent('UNIT_EXITED_VEHICLE')
+		if(GameVersion.Forever and not isPlayerHooked) then
+			isPlayerHooked = true
 
-		-- User placed frames don't animate
-		PlayerFrame:SetUserPlaced(true)
-		PlayerFrame:SetDontSavePosition(true)
+			-- by killing PlayerFrame we also inadvertedly kill the sound played when
+			-- the player toggles pvp status, so we'll have to re-implement that.
+			-- no fix for this for retail (yet - the event might be added in 12.1.7).
+			-- this should really be handled by GameEvent...
+			local f = CreateFrame('Frame')
+			f:RegisterEvent('PLAYER_PVP_FLAG_CHANGED')
+			f:SetScript('OnEvent', function(_, _, isFlagged)
+				if(isFlagged) then
+					PlaySound(SOUNDKIT.IG_PVP_UPDATE)
+				end
+			end)
+		end
 	elseif(unit == 'pet') then
 		handleFrame(PetFrame)
 	elseif(unit == 'target') then
 		handleFrame(TargetFrame)
-		handleFrame(ComboFrame)
 	elseif(unit == 'focus') then
 		handleFrame(FocusFrame)
-		handleFrame(TargetofFocusFrame)
-	elseif(unit == 'targettarget') then
-		handleFrame(TargetFrameToT)
 	elseif(unit:match('boss%d?$')) then
-		local id = unit:match('boss(%d)')
-		if(id) then
-			handleFrame('Boss' .. id .. 'TargetFrame')
-		else
+		if(not isBossHooked) then
+			isBossHooked = true
+
+			-- it's needed because the layout manager can bring frames that are
+			-- controlled by containers back from the dead when a user chooses
+			-- to revert all changes
+			-- for now I'll just reparent it, but more might be needed in the
+			-- future, watch it
+			handleFrame(BossTargetFrameContainer)
+
 			for i = 1, MAX_BOSS_FRAMES do
-				handleFrame(string.format('Boss%dTargetFrame', i))
+				handleFrame('Boss' .. i .. 'TargetFrame')
 			end
 		end
 	elseif(unit:match('party%d?$')) then
@@ -105,7 +123,7 @@ function oUF:DisableBlizzard(unit)
 			handleFrame(PartyFrame)
 
 			for frame in PartyFrame.PartyMemberFramePool:EnumerateActive() do
-				handleFrame(frame, true)
+				handleFrame(frame)
 			end
 
 			for i = 1, MEMBERS_PER_RAID_GROUP do
@@ -113,29 +131,28 @@ function oUF:DisableBlizzard(unit)
 			end
 		end
 	elseif(unit:match('arena%d?$')) then
-		local id = unit:match('arena(%d)')
-		if(id) then
-			handleFrame('ArenaEnemyFrame' .. id)
-		else
-			for i = 1, MAX_ARENA_ENEMIES do
-				handleFrame(string.format('ArenaEnemyFrame%d', i))
+		if(not isArenaHooked) then
+			isArenaHooked = true
+
+			if(CompactArenaFrame) then -- does not exist in Forever
+				handleFrame(CompactArenaFrame)
+
+				for _, frame in next, CompactArenaFrame.memberUnitFrames do
+					handleFrame(frame)
+				end
+			end
+
+			if(ArenaEnemyMatchFramesContainer) then
+				-- old arena frames, they're still used for flag carriers etc in battlegrounds
+				handleFrame(ArenaEnemyMatchFramesContainer)
+
+				for _, frame in next, ArenaEnemyMatchFramesContainer.UnitFrames do
+					handleFrame(frame)
+				end
 			end
 		end
-
-		-- Blizzard_ArenaUI should not be loaded
-		_G.Arena_LoadUI = function() end
-		SetCVar('showArenaEnemyFrames', '0', 'SHOW_ARENA_ENEMY_FRAMES_TEXT')
+	elseif(unit:match('nameplate%d?%d?%d?$')) then
+		local frame = C_NamePlate.GetNamePlateForUnit(unit)
+		handleFrame(frame.UnitFrame)
 	end
-end
-
-function oUF:DisableNamePlate(frame)
-	if(not(frame and frame.UnitFrame)) then return end
-	if(frame.UnitFrame:IsForbidden()) then return end
-
-	if(not frame.UnitFrame.isHooked) then
-		frame.UnitFrame:HookScript('OnShow', insecureOnShow)
-		frame.UnitFrame.isHooked = true
-	end
-
-	handleFrame(frame.UnitFrame, true)
 end

@@ -1,5 +1,4 @@
 local _, ns = ...
-local oUF = ns.oUF
 local Core, Config, L, DB = unpack(ns)
 local module = Core:GetModule("Infobar")
 
@@ -41,10 +40,9 @@ local function SortByCPU(a, b)
 	end
 end
 
-local usageColor = {0, 1, 0, 1, 1, 0, 1, 0, 0}
 local function SmoothColor(cur, max)
-	local r, g, b = oUF:RGBColorGradient(cur, max, unpack(usageColor))
-	return r, g, b
+	local fraction = max == 0 and 0 or Clamp(cur / max, 0, 1)
+	return Core.RedYellowGreenCurve:Evaluate(1 - fraction):GetRGB()
 end
 
 local infoTable = {}
