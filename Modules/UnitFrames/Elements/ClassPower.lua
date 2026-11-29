@@ -2,37 +2,23 @@ local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
 local UF = Core:GetModule("UnitFrames")
 
-function UF.PostUpdateClassPower(element, cur, max, _, maxChanged, powerType)
-	if not cur or cur == 0 then
-		for i = 1, 6 do
-			element[i].bg:Hide()
+function UF.PostUpdateClassPower(element, cur, max, curChanged, maxChanged, powerType)
+	-- oUF sends nil values when it disables the resource.
+	if issecretvalue(cur) or issecretvalue(max) or issecretvalue(powerType) then return end
+	local color = element.__owner.colors.power[powerType]
+	for i = 1, #element do
+		local bar = element[i]
+		if curChanged or maxChanged or cur == nil then
+			bar.bg:SetShown(cur ~= nil and cur > 0 and i <= max)
 		end
-	else
-		for i = 1, max do
-			element[i].bg:Show()
+		if maxChanged and i <= max then
+			bar:SetWidth((element.__owner.ClassPowerBar:GetWidth() - (max - 1) * Config.Margin) / max)
 		end
-	end
-
-	if maxChanged then
-		for i = 1, max do
-			element[i]:SetWidth((element.__owner.ClassPowerBar:GetWidth() - (max - 1) * Config.Margin) / max)
+		if cur ~= nil and cur == max then
+			bar:SetStatusBarColor(1, 0, 0)
+		elseif color and (curChanged or maxChanged) then
+			bar:SetStatusBarColor(color:GetRGB())
 		end
-		for i = max + 1, 6 do
-			element[i].bg:Hide()
-		end
-	end
-
-	element.thisColor = cur == max and 1 or 2
-	if not element.prevColor or element.prevColor ~= element.thisColor then
-		local r, g, b = 1, 0, 0
-		if element.thisColor == 2 then
-			local color = element.__owner.colors.power[powerType]
-			r, g, b = color:GetRGB()
-		end
-		for i = 1, #element do
-			element[i]:SetStatusBarColor(r, g, b)
-		end
-		element.prevColor = element.thisColor
 	end
 end
 
@@ -65,8 +51,23 @@ function UF.PostUpdateRunes(element, runemap)
 	end
 end
 
+local function UpdateEclipse(bar, event, direction, token)
+	if token and token ~= "BALANCE" then return end
+	if event == "ECLIPSE_DIRECTION_CHANGE" then
+		bar.direction = direction
+	end
+	local powerType = Enum.PowerType.Balance
+	local max = UnitPowerMax("player", powerType)
+	bar:SetShown(Config.DB.UFs.ShowClassPower and (issecretvalue(max) or max > 0))
+	if not bar:IsShown() then return end
+
+	bar:SetMinMaxValues(issecretvalue(max) and 0 or -max, max)
+	bar:SetValue(UnitPower("player", powerType), bar.smoothing)
+	if event == "ECLIPSE_DIRECTION_CHANGE" or not event then bar.Text:UpdateTag() end
+end
+
 function UF:CreateEclipseBar(frame)
-	if DB.MyClass ~= "DRUID" then return end
+	if DB.MyClass ~= "DRUID" or not Config.DB.UFs.ShowClassPower then return end
 
 	local barWidth, barHeight = Config.DB["UFs"]["ClassPowerWidth"], Config.DB["UFs"]["ClassPowerHeight"]
 	local barPoint = {"TOPLEFT", frame, "TOPLEFT", Config.DB["UFs"]["ClassPowerxOffset"], Config.DB["UFs"]["ClassPoweryOffset"]}
@@ -88,10 +89,16 @@ function UF:CreateEclipseBar(frame)
 
 	local text = Core.CreateFS(bar, 14)
 	text:SetPoint("CENTER", bar, "TOP")
+	bar.Text = text
+	frame.EclipseBar = bar
 	frame:Tag(text, "[cureclipse]")
 
-	frame.EclipseBar = bar
-	frame.EclipseBar.bg = bg
+	bar.bg = bg
+	bar:RegisterUnitEvent("UNIT_POWER_FREQUENT", "player")
+	bar:RegisterUnitEvent("UNIT_MAXPOWER", "player")
+	bar:RegisterEvent("ECLIPSE_DIRECTION_CHANGE")
+	bar:SetScript("OnEvent", UpdateEclipse)
+	UpdateEclipse(bar)
 end
 
 function UF:CreateClassPower(frame)
@@ -151,7 +158,8 @@ function UF:ToggleUFClassPower()
 	local playerFrame = _G.oUF_Player
 	if not playerFrame then return end
 
-	local classPowers = { "ClassPower", "Runes", "EclipseBar" }
+	if playerFrame.EclipseBar then UpdateEclipse(playerFrame.EclipseBar) end
+	local classPowers = { "ClassPower", "Runes" }
 
 	for _, elementName in ipairs(classPowers) do
 		local element = playerFrame[elementName]
@@ -160,7 +168,7 @@ function UF:ToggleUFClassPower()
 			if Config.DB["UFs"]["ShowClassPower"] then
 				if not isEnabled then
 					playerFrame:EnableElement(elementName)
-					element:ForceUpdate()
+					if playerFrame:IsElementEnabled(elementName) then element:ForceUpdate() end
 				end
 			else
 				if isEnabled then

@@ -14,6 +14,14 @@ This directory is outside the addon load path. The source is from LauringUI comm
 | `inline-changes.patch` | Differences in shared Lua files between upstream tag `10.1.1` and the former bundle. Paths are relative to the old upstream tree. Use these hunks for porting individual behaviors, including raid-health polling, vehicle combo points, rune colors, pet happiness, cast handling, eventless units, and Blizzard-frame handling. The patch includes version drift as well as project edits. |
 | `LICENSE` | License and attribution accompanying the former bundle. |
 
+## Health, power and roles on Forever
+
+Raid health follows oUF's health and connection events. Existing profiles retain `FrequentHealth` and `HealthFrequency`. The raid panel no longer offers polling controls. General settings control native exponential interpolation for unit health, power and nameplate health. Smoothing defaults to enabled, matching the previous layout. The account retains `SmoothAmount`. Build 71139 exposes immediate and exponential interpolation without an adjustable coefficient.
+
+Health and power tags retain their names and arguments. With restricted values, compact amounts use the client's abbreviation rules. Current/max and percentage modes can display both values at full capacity, missing amounts use whole numbers with zero suppressed, and missing percentages can display 0.0. Eclipse direction appears after the client sends its first direction event. Restricted signed Eclipse values use the native display value.
+
+Group frames use Blizzard's role helper with LauringUI textures and the saved role mode. A hidden damage icon can reserve its width when the role is restricted. Plates use their normal selection color when threat information is restricted.
+
 ## Remaining integration work
 
-Port the header arguments, active-unit access, and nameplate driver callbacks first. Then migrate prediction, health update settings, smoothing, power and role callbacks, tags, auras, and cast timing. Replace the plate combat-log interrupt subscription with the unit cast callback. The layout still assigns the legacy prediction and raid-aura fields. Their archived handlers are deliberately unloaded pending those migrations.
+Migrate prediction, auras, and cast timing. Replace the plate combat-log interrupt subscription with the unit cast callback. The layout still assigns the legacy prediction and raid-aura fields. Their archived handlers are deliberately unloaded pending those migrations.

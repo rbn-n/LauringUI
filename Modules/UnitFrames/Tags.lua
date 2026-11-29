@@ -2,103 +2,98 @@ local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
 
 local oUF = ns.oUF
-local format, floor = string.format, math.floor
+local format = string.format
 local AFK, DND, DEAD, PLAYER_OFFLINE, LEVEL = AFK, DND, DEAD, PLAYER_OFFLINE, LEVEL
-local ALTERNATE_POWER_INDEX = ALTERNATE_POWER_INDEX or 10
+local ALTERNATE_POWER_INDEX = Enum.PowerType.Alternate
 local UnitIsDeadOrGhost, UnitIsConnected, UnitIsTapDenied, UnitIsPlayer = UnitIsDeadOrGhost, UnitIsConnected, UnitIsTapDenied, UnitIsPlayer
 local UnitHealth, UnitHealthMax, UnitPower, UnitPowerType = UnitHealth, UnitHealthMax, UnitPower, UnitPowerType
 local UnitLevel, UnitClassification = UnitLevel, UnitClassification
 local UnitIsAFK, UnitIsDND, UnitIsDead, UnitIsGhost = UnitIsAFK, UnitIsDND, UnitIsDead, UnitIsGhost
 local GetCreatureDifficultyColor = GetCreatureDifficultyColor
-local GetSpellInfo, UnitIsFeignDeath = GetSpellInfo, UnitIsFeignDeath
+local UnitIsFeignDeath = UnitIsFeignDeath
 
 local FEIGN_DEATH
 local function GetFeignDeathTag()
 	if not FEIGN_DEATH then
-		FEIGN_DEATH = GetSpellInfo(5384)
+		FEIGN_DEATH = C_Spell.GetSpellName(5384)
 	end
 	return FEIGN_DEATH
 end
 
-local function ColorPercent(value)
-	local r, g, b
-	if value < 20 then
-		r, g, b = 1, .1, .1
-	elseif value < 35 then
-		r, g, b = 1, .5, 0
-	elseif value < 80 then
-		r, g, b = 1, .9, .3
-	else
-		r, g, b = 1, 1, 1
+local function FormatAmount(value)
+	if not issecretvalue(value) then return Core.Numb(value) end
+	if LauringUIAccountDB.NumberFormat == 1 or LauringUIAccountDB.NumberFormat == 2 then
+		return AbbreviateNumbers(value)
 	end
-	return Core.HexRGB(r, g, b)..value
+	return format("%.0f", value)
 end
 
-local function ValueAndPercent(cur, per)
-	if per < 100 then
-		return Core.Numb(cur).." | "..ColorPercent(per)
-	else
-		return Core.Numb(cur)
+local percentColors = C_CurveUtil.CreateColorCurve()
+percentColors:SetType(Enum.LuaCurveType.Step)
+percentColors:AddPoint(0, CreateColor(1, .1, .1))
+percentColors:AddPoint(.2, CreateColor(1, .5, 0))
+percentColors:AddPoint(.35, CreateColor(1, .9, .3))
+percentColors:AddPoint(.8, CreateColor(1, 1, 1))
+
+local function PowerPercent(unit, curve)
+	return UnitPowerPercent(unit, nil, false, curve)
+end
+
+local function HealthPercent(unit, curve)
+	return UnitHealthPercent(unit, true, curve)
+end
+
+local function FormatResource(unit, mode, current, maximum, missing, percent, decimals)
+	if mode == "current" then
+		return FormatAmount(current(unit))
+	elseif mode == "currentmax" then
+		local cur, max = current(unit), maximum(unit)
+		if not issecretvalue(cur) and not issecretvalue(max) and cur == max then
+			return FormatAmount(max)
+		end
+		return format("%s | %s", FormatAmount(cur), FormatAmount(max))
+	elseif mode == "loss" then
+		local loss = missing(unit)
+		if issecretvalue(loss) then return C_StringUtil.TruncateWhenZero(loss) end
+		if loss ~= 0 then return FormatAmount(loss) end
+	elseif mode == "losspercent" then
+		local amount = missing(unit)
+		if not issecretvalue(amount) and amount == 0 then return end
+		local loss = percent(unit, CurveConstants.ReverseTo100)
+		if issecretvalue(loss) then return format("%.1f", loss) end
+		return Core:Round(loss, 1)
+	elseif mode == "percent" or mode == "cleanpercent" or mode == "currentpercent" then
+		local per = percent(unit, CurveConstants.ScaleTo100)
+		local text
+		if issecretvalue(per) then
+			text = format(mode == "cleanpercent" and "%.0f" or decimals == 1 and "%.1f" or "%.0f", per)
+		else
+			per = Core:Round(per, decimals)
+			if per == 100 then
+				if mode == "currentpercent" then return FormatAmount(current(unit)) end
+				return
+			end
+			text = mode == "cleanpercent" and Core:Round(per) or per
+		end
+		if mode == "cleanpercent" then return text end
+		local color = percent(unit, percentColors)
+		text = format("%s%s", color:GenerateHexColorMarkup(), text)
+		if mode == "currentpercent" then return format("%s | %s", FormatAmount(current(unit)), text) end
+		return text
 	end
 end
 
-local function GetCurrentAndMax(cur, max)
-	if cur == max then
-		return Core.Numb(max)
-	else
-		return Core.Numb(cur).." | "..Core.Numb(max)
-	end
-end
-
-oUF.Tags.Methods["VariousHP"] = function(unit, _, arg1)
+oUF.Tags.Methods["VariousHP"] = function(unit, _, mode)
 	if UnitIsDeadOrGhost(unit) or not UnitIsConnected(unit) or UnitIsFeignDeath(unit) then
-		if arg1 == "cleanpercent" then return "" end
+		if mode == "cleanpercent" then return "" end
 		return oUF.Tags.Methods["DDG"](unit)
 	end
-
-	if not arg1 then return end
-	local cur, max = UnitHealth(unit), UnitHealthMax(unit)
-	local per = max == 0 and 0 or Core:Round(cur/max * 100, 1)
-
-	if arg1 == "currentpercent" then
-		return ValueAndPercent(cur, per)
-	elseif arg1 == "currentmax" then
-		return GetCurrentAndMax(cur, max)
-	elseif arg1 == "current" then
-		return Core.Numb(cur)
-	elseif arg1 == "percent" then
-		return per < 100 and ColorPercent(per)
-	elseif arg1 == "cleanpercent" then
-		return per < 100 and Core:Round(per)
-	elseif arg1 == "loss" then
-		local loss = max - cur
-		return loss ~= 0 and Core.Numb(loss)
-	elseif arg1 == "losspercent" then
-		local loss = max - cur
-		return loss ~= 0 and Core:Round(loss/max*100, 1)
-	end
+	return FormatResource(unit, mode, UnitHealth, UnitHealthMax, UnitHealthMissing, HealthPercent, 1)
 end
-oUF.Tags.Events["VariousHP"] = "UNIT_HEALTH_FREQUENT UNIT_MAXHEALTH UNIT_CONNECTION PLAYER_FLAGS_CHANGED PARTY_MEMBER_ENABLE PARTY_MEMBER_DISABLE"
+oUF.Tags.Events["VariousHP"] = "UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION PLAYER_FLAGS_CHANGED PARTY_MEMBER_ENABLE PARTY_MEMBER_DISABLE"
 
-oUF.Tags.Methods["VariousMP"] = function(unit, _, arg1)
-	local cur, max = UnitPower(unit), UnitPowerMax(unit)
-	local per = max == 0 and 0 or Core:Round(cur/max * 100)
-
-	if arg1 == "currentpercent" then
-		return ValueAndPercent(cur, per)
-	elseif arg1 == "currentmax" then
-		return GetCurrentAndMax(cur, max)
-	elseif arg1 == "current" then
-		return Core.Numb(cur)
-	elseif arg1 == "percent" then
-		return per < 100 and ColorPercent(per)
-	elseif arg1 == "loss" then
-		local loss = max - cur
-		return loss ~= 0 and Core.Numb(loss)
-	elseif arg1 == "losspercent" then
-		local loss = max - cur
-		return loss ~= 0 and Core:Round(loss/max*100, 1)
-    end
+oUF.Tags.Methods["VariousMP"] = function(unit, _, mode)
+	return FormatResource(unit, mode, UnitPower, UnitPowerMax, UnitPowerMissing, PowerPercent, 0)
 end
 oUF.Tags.Events["VariousMP"] = "UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER"
 
@@ -108,12 +103,12 @@ oUF.Tags.Methods["color"] = function(unit)
 	end
 	return Core.GetUnitFrameColor(unit, oUF.colors):GenerateHexColorMarkup()
 end
-oUF.Tags.Events["color"] = "UNIT_HEALTH_FREQUENT UNIT_MAXHEALTH UNIT_NAME_UPDATE UNIT_FACTION UNIT_CONNECTION PLAYER_FLAGS_CHANGED"
+oUF.Tags.Events["color"] = "UNIT_HEALTH UNIT_MAXHEALTH UNIT_NAME_UPDATE UNIT_FACTION UNIT_CONNECTION PLAYER_FLAGS_CHANGED"
 
 local function IsAfkOrDnd(unit)
-	if UnitIsAFK(unit) then
+	if scrubsecretvalues(UnitIsAFK(unit)) then
 		return "|cffCFCFCF <"..AFK..">|r"
-	elseif UnitIsDND(unit) then
+	elseif scrubsecretvalues(UnitIsDND(unit)) then
 		return "|cffCFCFCF <"..DND..">|r"
 	else
 		return ""
@@ -140,7 +135,7 @@ end
 oUF.Tags.Methods["DDG"] = function(unit)
 	return IsDdg(unit)
 end
-oUF.Tags.Events["DDG"] = "UNIT_HEALTH_FREQUENT UNIT_MAXHEALTH UNIT_NAME_UPDATE UNIT_CONNECTION PLAYER_FLAGS_CHANGED"
+oUF.Tags.Events["DDG"] = "UNIT_HEALTH UNIT_MAXHEALTH UNIT_NAME_UPDATE UNIT_CONNECTION PLAYER_FLAGS_CHANGED"
 
 -- Level tags
 oUF.Tags.Methods["fulllevel"] = function(unit)
@@ -184,21 +179,17 @@ end
 oUF.Tags.Events["raidhp"] = oUF.Tags.Events["VariousHP"]
 
 -- Nameplate tags
-oUF.Tags.Methods["nppp"] = function(unit)
-	local per = oUF.Tags.Methods["perpp"](unit)
-	local color
-	if per > 85 then
-		color = Core.HexRGB(1, .1, .1)
-	elseif per > 50 then
-		color = Core.HexRGB(1, 1, .1)
-	else
-		color = Core.HexRGB(.8, .8, 1)
-	end
-	per = color..per.."|r"
+local platePowerColors = C_CurveUtil.CreateColorCurve()
+platePowerColors:SetType(Enum.LuaCurveType.Step)
+platePowerColors:AddPoint(0, CreateColor(.8, .8, 1))
+platePowerColors:AddPoint(.51, CreateColor(1, 1, .1))
+platePowerColors:AddPoint(.86, CreateColor(1, .1, .1))
 
-	return per
+oUF.Tags.Methods["nppp"] = function(unit)
+	local color = PowerPercent(unit, platePowerColors)
+	return format("%s%d|r", color:GenerateHexColorMarkup(), PowerPercent(unit, CurveConstants.ScaleTo100))
 end
-oUF.Tags.Events["nppp"] = "UNIT_POWER_FREQUENT UNIT_MAXPOWER"
+oUF.Tags.Events["nppp"] = "UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER"
 
 oUF.Tags.Methods["nplevel"] = function(unit)
 	local level = UnitLevel(unit)
@@ -227,13 +218,10 @@ end
 oUF.Tags.Events["nprare"] = "UNIT_CLASSIFICATION_CHANGED"
 
 oUF.Tags.Methods["pppower"] = function(unit)
-	local cur = UnitPower(unit)
-	local per = oUF.Tags.Methods["perpp"](unit) or 0
-	if UnitPowerType(unit) == 0 then
-		return per
-	else
-		return cur
+	if UnitPowerType(unit) == Enum.PowerType.Mana then
+		return format("%d", PowerPercent(unit, CurveConstants.ScaleTo100))
 	end
+	return format("%d", UnitPower(unit))
 end
 oUF.Tags.Events["pppower"] = "UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER"
 
@@ -259,32 +247,34 @@ oUF.Tags.Events["npctitle"] = "UNIT_NAME_UPDATE"
 oUF.Tags.Methods["tarname"] = function(unit)
 	local tarUnit = unit.."target"
 	if UnitExists(tarUnit) then
-		return Core.HexRGB(Core.UnitColor(tarUnit))..UnitName(tarUnit)
+		return format("%s%s", oUF.Tags.Methods["color"](tarUnit), UnitName(tarUnit))
 	end
 end
-oUF.Tags.Events["tarname"] = "UNIT_NAME_UPDATE UNIT_THREAT_SITUATION_UPDATE UNIT_HEALTH_FREQUENT"
+oUF.Tags.Events["tarname"] = "UNIT_NAME_UPDATE UNIT_THREAT_SITUATION_UPDATE UNIT_HEALTH"
 
 -- AltPower value tag
 oUF.Tags.Methods["altpower"] = function(unit)
-	local cur = UnitPower(unit, ALTERNATE_POWER_INDEX)
 	local max = UnitPowerMax(unit, ALTERNATE_POWER_INDEX)
-	if max > 0 and not UnitIsDeadOrGhost(unit) then
-		return format("%s%%", floor(cur/max*100 + .5))
+	if not UnitIsDeadOrGhost(unit) and (issecretvalue(max) or max > 0) then
+		return format("%.0f%%", UnitPowerPercent(unit, ALTERNATE_POWER_INDEX, false, CurveConstants.ScaleTo100))
 	end
 end
 oUF.Tags.Events["altpower"] = "UNIT_POWER_UPDATE"
 
 -- Eclipse power for Druid
-local POWERTYPE_BALANCE = Enum.PowerType.Balance or 26
-oUF.Tags.Methods["cureclipse"] = function(unit)
-	local textFormat = GetEclipseDirection() == "sun" and "|cff4d85e6%s>" or "|cffccd199<%s"
-	local max = UnitPowerMax("player", POWERTYPE_BALANCE)
-	return format(textFormat, (max == 0 and 0) or math.abs(UnitPower("player", POWERTYPE_BALANCE)))
+oUF.Tags.Methods["cureclipse"] = function()
+	local bar = _G.oUF_Player and _G.oUF_Player.EclipseBar
+	local value = UnitPower("player", Enum.PowerType.Balance)
+	if not issecretvalue(value) then value = math.abs(value) end
+	if bar and bar.direction == "sun" then return format("|cff4d85e6%d>", value) end
+	if bar and bar.direction == "moon" then return format("|cffccd199<%d", value) end
+	return format("%d", value)
 end
 oUF.Tags.Events["cureclipse"] = "UNIT_POWER_FREQUENT ECLIPSE_DIRECTION_CHANGE"
 
 oUF.Tags.Methods["abbrevname"] = function(unit)
 	local name = UnitName(unit)
+	if issecretvalue(name) then return name end
 	if not name then return "" end
 
 	if #name <= 20 then
@@ -309,6 +299,7 @@ oUF.Tags.Events["abbrevname"] = "UNIT_NAME_UPDATE"
 
 oUF.Tags.Methods["abbrevname:short"] = function(unit)
 	local name = UnitName(unit)
+	if issecretvalue(name) then return name end
 	if not name then return "" end
 
 	if #name <= 10 then
@@ -337,18 +328,18 @@ oUF.Tags.Methods["nameOrCondition"] = function(unit)
 		return isDdg
 	end
 
-	if UnitIsAFK(unit) then
+	if scrubsecretvalues(UnitIsAFK(unit)) then
 		return "|cffCFCFCF <"..AFK..">|r"
 	end
 
 	local color = oUF.Tags.Methods["color"](unit) or ""
 	local abbrev = oUF.Tags.Methods["abbrevname"](unit)
-	return color .. abbrev
+	return format("%s%s", color, abbrev)
 end
 
 oUF.Tags.Events["nameOrCondition"] = table.concat({
 	"PLAYER_FLAGS_CHANGED",
-	"UNIT_HEALTH_FREQUENT",
+	"UNIT_HEALTH",
 	"UNIT_MAXHEALTH",
 	"UNIT_NAME_UPDATE",
 	"UNIT_CONNECTION",

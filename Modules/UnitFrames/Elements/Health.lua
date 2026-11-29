@@ -36,11 +36,16 @@ function UF:CreateHealthBar(frame)
     background:SetAllPoints(health)
 
     Core:SmoothBar(health)
-	health.frequentUpdates = true
 
     Core:CreateHealthBorder(health, 1)
     Core:CreateShadow(health, 5)
 
+    if frame.mystyle == "Pet" and DB.MyClass == "HUNTER" then
+        frame:RegisterEvent("UNIT_HAPPINESS", function(self)
+            self.Health:ForceUpdate()
+            if self.Power then self.Power:ForceUpdate() end
+        end)
+    end
     frame.Health = health
     frame.Health.bg = background
     frame.Health.PostUpdate = UF.HealthPostUpdate
@@ -80,7 +85,7 @@ function UF:UpdatePartyAndRaidNameAnchor(frame)
 	name:ClearAllPoints()
 
 	local roleIcon = frame.GroupRoleIndicator
-	if roleIcon and roleIcon:IsShown() then
+	if roleIcon and not roleIcon.hideDamageRole then
 		name:SetPoint("LEFT", roleIcon, "RIGHT", 0, 0)
 	else
 		name:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -2)
@@ -189,7 +194,7 @@ function UF.HealthPostUpdateClassColored(element, unit, cur, max)
     local ghost = UnitIsGhost(unit)
 
     if disconnected or dead or ghost then
-        element:SetValue(max)
+        element:SetValue(max, element.smoothing)
         if disconnected then
             element:SetStatusBarColor(0, 0, 0, 0.6)
         elseif ghost then
@@ -201,7 +206,11 @@ function UF.HealthPostUpdateClassColored(element, unit, cur, max)
         return
     end
 
-    local r, g, b = Core.GetUnitFrameColor(unit, self.colors):GetRGB()
+    local color = Core.GetUnitFrameColor(unit, self.colors)
+    if unit == "pet" and DB.MyClass == "HUNTER" then
+        color = self.colors.happiness[C_PetInfo.GetPetHappiness()] or color
+    end
+    local r, g, b = color:GetRGB()
 
     element:SetStatusBarColor(.1, .1, .1, 0.7)
     element.bg:SetVertexColor(r, g, b, 0.35)
@@ -213,7 +222,7 @@ function UF.HealthPostUpdateDarkMode(element, unit, cur, max)
     local ghost = UnitIsGhost(unit)
 
     if disconnected or dead or ghost then
-        element:SetValue(max)
+        element:SetValue(max, element.smoothing)
         if disconnected then
             element:SetStatusBarColor(0.35, 0.45, 0.7, 0.6)
         elseif ghost then

@@ -522,7 +522,6 @@ function UF:SetupRaid()
 
     UF:CreateAndUpdateRaidHeader()
     UF:UpdateRaidTeamIndex()
-    UF:UpdateRaidHealthMethod()
 end
 
 function UF:OnLogin()

@@ -32,33 +32,19 @@ ReplacePowerColor("CHI", 12, 0, 1, .59)
 ReplacePowerColor("ARCANE_CHARGES", 16, .41, .8, .94)
 ReplacePowerColor("SHADOW_ORBS", 28, .61, .38, 1)
 
-function UF:UpdatePowerBarColor(frame, force)
+local function PostUpdatePowerColor(element, unit, color, r, g, b)
+	if unit == "pet" and DB.MyClass == "HUNTER" and UnitIsConnected(unit) then
+		color = element.__owner.colors.happiness[C_PetInfo.GetPetHappiness()] or color
+	end
+	if color then r, g, b = color:GetRGB() end
+	if not issecretvalue(r) and r == nil then return end
+	element:SetStatusBarColor(r, g, b, .8)
+	element.bg:SetVertexColor(r, g, b, .15)
+end
+
+function UF:UpdatePowerBarColor(frame)
 	local power = frame.Power
-	if not power then return end
-
-    power.colorClass = true
-	power.colorPower = false
-    power.colorReaction = true
-
-	if power.SetColorTapping then
-		power:SetColorTapping(true)
-	else
-		power.colorTapping = (true)
-	end
-
-	if power.SetColorDisconnected then
-		power:SetColorDisconnected(true)
-	else
-		power.colorDisconnected = (true)
-	end
-
-	local r, g, b = power:GetStatusBarColor()
-	local alpha = 0.8
-	power:SetStatusBarColor(r, g, b, alpha)
-
-	if power.bg then
-		power.bg:SetVertexColor(r, g, b, 0.15)
-	end
+	if power and power.ForceUpdate then power:ForceUpdate() end
 end
 
 function UF:CreatePowerBar(frame)
@@ -98,7 +84,11 @@ function UF:CreatePowerBar(frame)
     frame.Power = power
     frame.Power.bg = background
 
-	UF:UpdatePowerBarColor(frame)
+	power.colorClass = true
+	power.colorReaction = true
+	power.colorDisconnected = true
+	power.colorTapping = true
+	power.PostUpdateColor = PostUpdatePowerColor
 end
 
 function UF:UpdateFramePowerTag(frame)
@@ -124,17 +114,15 @@ function UF:CreatePowerText(frame)
     UF:UpdateFramePowerTag(frame)
 end
 
-function UF.PostUpdateAltPower(element, _, cur, _, max)
-	if cur and max then
-		local perc = floor((cur / max) * 100)
-		if perc < 35 then
-			element:SetStatusBarColor(0, 1, 0)
-		elseif perc < 70 then
-			element:SetStatusBarColor(1, 1, 0)
-		else
-			element:SetStatusBarColor(1, 0, 0)
-		end
-	end
+local altColors = C_CurveUtil.CreateColorCurve()
+altColors:SetType(Enum.LuaCurveType.Step)
+altColors:AddPoint(0, CreateColor(0, 1, 0))
+altColors:AddPoint(.35, CreateColor(1, 1, 0))
+altColors:AddPoint(.7, CreateColor(1, 0, 0))
+
+function UF.PostUpdateAltPower(element, unit)
+	local color = UnitPowerPercent(unit, Enum.PowerType.Alternate, false, altColors)
+	element:SetStatusBarColor(color:GetRGB())
 end
 
 function UF:CreateAltPower(frame)
@@ -155,18 +143,16 @@ function UF:CreateAltPower(frame)
 	frame.AlternativePower.PostUpdate = UF.PostUpdateAltPower
 end
 
-function UF.PostUpdateAddPower(element, _, cur, max)
-	if element.Text and max > 0 then
-		local perc = cur / max * 100
-		if perc == 100 then
-			perc = ""
-			element:SetAlpha(0)
-		else
-			perc = format("%d%%", perc)
-			element:SetAlpha(1)
-		end
-		element.Text:SetText(perc)
-	end
+local additionalAlpha = C_CurveUtil.CreateCurve()
+additionalAlpha:SetType(Enum.LuaCurveType.Step)
+additionalAlpha:AddPoint(0, 1)
+additionalAlpha:AddPoint(1, 0)
+
+function UF.PostUpdateAddPower(element, cur, max)
+	local unit = "player"
+	local powerType = Enum.PowerType.Mana
+	element:SetAlpha(UnitPowerPercent(unit, powerType, false, additionalAlpha))
+	element.Text:SetFormattedText("%d%%", UnitPowerPercent(unit, powerType, false, CurveConstants.ScaleTo100))
 end
 
 function UF:CreateAdditionalPower(frame)

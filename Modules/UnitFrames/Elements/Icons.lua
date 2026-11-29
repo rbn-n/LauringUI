@@ -2,18 +2,13 @@ local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
 local UF = Core:GetModule("UnitFrames")
 
-local function PostUpdateRole(element, role)
-	if role == "DAMAGER" then
-		element:Hide()
-	else
-		element:Show()
-		Core.ReskinSmallRole(element, role)
-	end
-
+local function PostUpdateRole(element)
 	local frame = element.__owner
-	if frame then
-		UF:UpdatePartyAndRaidNameAnchor(frame)
-	end
+	local role = UnitGroupRolesAssigned(frame.__unit)
+	element.hideDamageRole = not issecretvalue(role) and (role == "NONE" or
+		(role == "DAMAGER" and Config.DB.UFs.ShowRoleMode == 3))
+	if element.hideDamageRole then element:Hide() end
+	UF:UpdatePartyAndRaidNameAnchor(frame)
 end
 
 function UF:CreateIcons(frame)
@@ -38,11 +33,17 @@ function UF:CreateIcons(frame)
 		quest:SetSize(16, 16)
 		frame.QuestIndicator = quest
 	elseif UF.IsPartyOrRaid(frame)  then
-		local roleIcon = frame:CreateTexture(nil, "OVERLAY")
-		roleIcon:SetPoint("TOPLEFT", frame, 0, 0)
-		roleIcon:SetSize(15, 15)
-		roleIcon.PostUpdate = PostUpdateRole
-		frame.GroupRoleIndicator = roleIcon
+		local mode = Config.DB.UFs.ShowRoleMode
+		if mode ~= 2 then
+			local roleIcon = frame:CreateTexture(nil, "OVERLAY")
+			roleIcon:SetPoint("TOPLEFT", frame, 0, 0)
+			roleIcon:SetSize(15, 15)
+			roleIcon.tankAtlas = DB.TankTexture
+			roleIcon.healerAtlas = DB.HealTexture
+			roleIcon.damageAtlas = mode == 3 and "" or DB.DpsTexture
+			roleIcon.PostUpdate = PostUpdateRole
+			frame.GroupRoleIndicator = roleIcon
+		end
 
 		-- Disable legacy raid role icons
 		frame:DisableElement("MainTankIndicator")

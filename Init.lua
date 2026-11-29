@@ -113,7 +113,6 @@ Core:RegisterEvent("PLAYER_LOGIN", function()
     SetCVar("useUiScale", "1") -- Fix blizzard chatframe offset
 	Core:SetupUIScale()
 	Core:RegisterEvent("UI_SCALE_CHANGED", UpdatePixelScale)
-	Core:SetSmoothingAmount(LauringUIAccountDB["SmoothAmount"])
 	Config.Margin = 3
 
 	local LBG = LibStub("LibButtonGlow-1.0")

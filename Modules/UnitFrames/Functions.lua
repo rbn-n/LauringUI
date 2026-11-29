@@ -77,16 +77,6 @@ function UF:CreateHeader(frame, onKeyDown)
 	frame:HookScript("OnLeave", UF_OnLeave)
 end
 
-function UF:UpdateRaidHealthMethod()
-	for _, frame in pairs(oUF.objects) do
-		if UF.IsPartyOrRaid(frame) then
-			frame:SetHealthUpdateMethod(Config.DB["UFs"]["FrequentHealth"])
-			frame:SetHealthUpdateSpeed(max(.02, Config.DB["UFs"]["HealthFrequency"]))
-			frame.Health:ForceUpdate()
-		end
-	end
-end
-
 local textScaleFrames = {
 	["Player"] = true,
 	["Target"] = true,

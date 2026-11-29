@@ -628,10 +628,6 @@ local function SetupRaidDebuffsFunc()
 	SetupRaidDebuffs(G.GuiPage["GroupFrames"])
 end
 
-local function UpdateRaidHealthMethod()
-	Core:GetModule("UnitFrames"):UpdateRaidHealthMethod()
-end
-
 local function UpdateRaidTextScale()
 	Core:GetModule("UnitFrames"):UpdateRaidTextScale()
 end
@@ -649,8 +645,6 @@ local options = {
     {1, "UFs", "EnableRaidFrame", G.HeaderTag..L["UFs Raid"], nil, SetupRaidFrameFunc, nil, L["RaidFrameTip"]},
     {1, "UFs", "EnablePartyFrame", L["UFs Party"], true, SetupPartyFrameFunc, nil, L["PartyFrameTip"]},
     {1, "UFs", "EnablePartyPetFrame", L["UFs PartyPet"], nil, SetupPartyPetFrameFunc, nil, L["PartyPetTip"]},
-	{1, "UFs", "FrequentHealth", G.HeaderTag..L["FrequentHealth"].."*", nil, nil, UpdateRaidHealthMethod, L["FrequentHealthTip"]},
-    {3, "UFs", "HealthFrequency", L["HealthFrequency"].."*", true, {.1, .5, .05}, UpdateRaidHealthMethod, L["HealthFrequencyTip"], nil, true},
     {},--blank
 	{1, "UFs", "ShowBlizzardDebuff", L["ShowBlizzardDebuff"].."*", nil, SetupBlizzardDebuffsFunc, UpdateRaidAurasOptions, L["ShowBlizzardDebuffTip"]},
 	{3, "UFs", "BlizzardDebuffSize", L["BlizzardDebuffSize"].."*", true, {5, 30, 1}, UpdateRaidAurasOptions, nil, nil, true},

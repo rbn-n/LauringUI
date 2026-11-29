@@ -6,7 +6,8 @@ local UF = Core:GetModule("UnitFrames")
 
 local _G = getfenv(0)
 local strmatch, tonumber, pairs, unpack, rad = string.match, tonumber, pairs, unpack, math.rad
-local UnitThreatSituation, UnitIsTapDenied, UnitPlayerControlled, UnitIsUnit = UnitThreatSituation, UnitIsTapDenied, UnitPlayerControlled, UnitIsUnit
+local UnitThreatSituation, UnitIsTapDenied, UnitPlayerControlled = UnitThreatSituation, UnitIsTapDenied, UnitPlayerControlled
+local UnitIsUnit = oUF.Private.unitIsUnit
 local UnitReaction, UnitIsConnected, UnitIsPlayer, UnitSelectionColor = UnitReaction, UnitIsConnected, UnitIsPlayer, UnitSelectionColor
 local UnitClassification, UnitExists, InCombatLockdown, UnitCanAttack = UnitClassification, UnitExists, InCombatLockdown, UnitCanAttack
 local UnitGUID, GetPlayerInfoByGUID, Ambiguate, UnitName, UnitHealth, UnitHealthMax = UnitGUID, GetPlayerInfoByGUID, Ambiguate, UnitName, UnitHealth, UnitHealthMax
@@ -107,7 +108,7 @@ local function RefreshGroupRoles()
 	local isInRaid = IsInRaid()
 	isInGroup = isInRaid or IsInGroup()
 	wipe(groupRoles)
-	myRole = UnitGroupRolesAssigned("player")
+	myRole = scrubsecretvalues(UnitGroupRolesAssigned("player"))
 
 	if isInGroup then
 		local numPlayers = (isInRaid and GetNumGroupMembers()) or GetNumSubgroupMembers()
@@ -115,7 +116,8 @@ local function RefreshGroupRoles()
 		for i = 1, numPlayers do
 			local index = unit..i
 			if UnitExists(index) then
-				groupRoles[UnitName(index)] = UnitGroupRolesAssigned(index)
+				local name = scrubsecretvalues(UnitName(index))
+				if name then groupRoles[name] = scrubsecretvalues(UnitGroupRolesAssigned(index)) end
 			end
 		end
 	end
@@ -136,8 +138,8 @@ function Nameplates:CheckThreatStatus(unit)
 	if not UnitExists(unit) then return end
 
 	local unitTarget = unit.."target"
-	local unitRole = isInGroup and UnitExists(unitTarget) and not UnitIsUnit(unitTarget, "player") and groupRoles[UnitName(unitTarget)] or "NONE"
-	if myRole == "TANK" and unitRole == "TANK" then
+	local name = isInGroup and UnitExists(unitTarget) and scrubsecretvalues(UnitName(unitTarget))
+	if myRole == "TANK" and groupRoles[name] == "TANK" and not UnitIsUnit(unitTarget, "player") then
 		return true, UnitThreatSituation(unitTarget, unit)
 	else
 		return false, UnitThreatSituation("player", unit)
@@ -150,7 +152,7 @@ function Nameplates:UpdateColor(_, unit)
 	local element = self.Health
 	local name = self.unitName
 	local npcID = self.npcID
-	local isCustomUnit = Nameplates.CustomUnits[name] or Nameplates.CustomUnits[npcID]
+	local isCustomUnit = (not issecretvalue(name) and Nameplates.CustomUnits[name]) or Nameplates.CustomUnits[npcID]
 	local isPlayer = self.isPlayer
 	local isFriendly = self.isFriendly
 	local isOffTank, status
@@ -159,6 +161,7 @@ function Nameplates:UpdateColor(_, unit)
 	else
 		status = UnitThreatSituation("player", unit)
 	end
+	status = scrubsecretvalues(status)
 	local customColor = Config.DB["Nameplates"]["CustomColor"]
 	local secureColor = Config.DB["Nameplates"]["SecureColor"]
 	local transColor = Config.DB["Nameplates"]["TransColor"]
@@ -185,12 +188,12 @@ function Nameplates:UpdateColor(_, unit)
             r, g, b = dotColor.r, dotColor.g, dotColor.b
         elseif isPlayer and isFriendly then
             if Config.DB["Nameplates"]["FriendlyCC"] then
-                r, g, b = Core.UnitColor(unit)
+                r, g, b = Core.GetUnitFrameColor(unit, self.colors):GetRGB()
             else
                 r, g, b = .3, .3, 1
             end
         elseif isPlayer and (not isFriendly) and Config.DB["Nameplates"]["HostileCC"] then
-            r, g, b = Core.UnitColor(unit)
+            r, g, b = Core.GetUnitFrameColor(unit, self.colors):GetRGB()
         elseif UnitIsTapDenied(unit) and not UnitPlayerControlled(unit) then
             r, g, b = .6, .6, .6
         else
@@ -243,9 +246,7 @@ function Nameplates:UpdateColor(_, unit)
         -- end
     end
 
-	if r or g or b then
-		element:SetStatusBarColor(r, g, b)
-	end
+	if issecretvalue(r) or r ~= nil then element:SetStatusBarColor(r, g, b) end
 
 	self.ThreatIndicator:Hide()
 	if status and (isCustomUnit or not Config.DB["Nameplates"]["TankMode"]) then
@@ -672,7 +673,6 @@ function Nameplates:Create()
 	Core:SmoothBar(health)
 
 	self.Health = health
-	self.Health.frequentUpdates = true
 	self.Health.UpdateColor = Nameplates.UpdateColor
 
 	local tarName = Core.CreateFS(self, Config.DB["Nameplates"]["NameTextSize"]+4)
@@ -913,7 +913,7 @@ local function OnUnitTargetChanged()
 			local member = GetGroupUnit(i, maxGroups, isInRaid)
 			local memberTarget = member.."target"
 			if not UnitIsDeadOrGhost(member) and UnitExists(memberTarget) then
-				local unitGUID = UnitGUID(memberTarget)
+				local unitGUID = scrubsecretvalues(UnitGUID(memberTarget))
                 if unitGUID then
                     targetedList[unitGUID] = (targetedList[unitGUID] or 0) + 1
                 end
@@ -988,7 +988,7 @@ end
 local function OnPlateAdded(frame, event, unit)
 	platesList[frame] = true
 	frame.unitName = UnitName(unit)
-	frame.unitGUID = UnitGUID(unit)
+	frame.unitGUID = scrubsecretvalues(UnitGUID(unit))
 	frame.npcID = Core.GetNPCID(frame.unitGUID)
 	frame.isPlayer = UnitIsPlayer(unit)
 	Nameplates.RefreshPlateType(frame, unit)

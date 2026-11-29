@@ -89,6 +89,7 @@ G.DefaultSettings = {
 	},
 	General = {
 		ClassColoredUFs = true,
+		SmoothBars = true,
 	},
 	Loot = {
 		Enable = true,

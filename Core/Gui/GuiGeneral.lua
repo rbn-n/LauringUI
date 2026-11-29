@@ -12,6 +12,7 @@ local function SetupUnitFrames()
 end
 
 local options = {
+    {1, "General", "SmoothBars", L["SmoothBars"].."*", nil, nil, Core.UpdateBarSmoothing},
     {1, "General", "ClassColoredUFs", L["ClassColoredUFs"], nil, SetupUnitFrames, nil, L["ClassColoredUFsTip"]},
 }
 
