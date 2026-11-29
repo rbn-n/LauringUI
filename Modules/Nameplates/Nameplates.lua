@@ -20,6 +20,8 @@ local Codex, CodexDB, CodexMap = Codex, CodexDB, CodexMap
 local GetNumQuestLogEntries, GetQuestLogTitle = GetNumQuestLogEntries, GetQuestLogTitle
 local GetSpellInfo = GetSpellInfo
 
+local platesList = {}
+
 -- Init
 function Nameplates:UpdateCVars()
 	SetCVar("ClampTargetNameplateToScreen", Config.DB["Nameplates"]["ClampTarget"] and 1 or 0)
@@ -49,7 +51,7 @@ local function SetupCVars()
 		if _QuestieEventHandler and _QuestieEventHandler.private then
 			hooksecurefunc(_QuestieEventHandler.private, "UpdateAllQuests", function()
 				for _, plate in pairs(C_NamePlate.GetNamePlates()) do
-					if plate.unitFrame then
+					if platesList[plate.unitFrame] then
 						Nameplates.UpdateQuestIndicator(plate.unitFrame)
 					end
 				end
@@ -143,7 +145,7 @@ function Nameplates:CheckThreatStatus(unit)
 end
 
 function Nameplates:UpdateColor(_, unit)
-	if not unit or self.unit ~= unit then return end
+	if not unit or self.__unit ~= unit then return end
 
 	local element = self.Health
 	local name = self.unitName
@@ -260,8 +262,6 @@ function Nameplates:UpdateColor(_, unit)
 end
 
 function Nameplates:UpdateThreatColor(_, unit)
-	if unit ~= self.unit then return end
-
 	Nameplates.UpdateColor(self, _, unit)
 end
 
@@ -276,14 +276,14 @@ end
 
 function Nameplates:UpdateFocusColor()
 	if Config.DB["Nameplates"]["ColoredFocus"] then
-		Nameplates.UpdateThreatColor(self, _, self.unit)
+		Nameplates.UpdateThreatColor(self, _, self.__unit)
 	end
 end
 
 -- Target indicator
-function Nameplates:UpdateTargetChange()
+function Nameplates:UpdateTargetChange(unit)
 	local element = self.TargetIndicator
-	local unit = self.unit
+	unit = unit or self.__unit
 
 	if UnitIsUnit(unit, "target") and not UnitIsUnit(unit, "player") then
 		element:Show()
@@ -292,7 +292,8 @@ function Nameplates:UpdateTargetChange()
 	end
 
 	if Config.DB["Nameplates"]["ColoredTarget"] then
-		Nameplates.UpdateThreatColor(self, _, unit)
+		-- The target callback supplies "target"; color updates match the plate token.
+		Nameplates.UpdateThreatColor(self, _, self.__unit)
 	end
 end
 
@@ -307,8 +308,6 @@ local function UpdateTargetGlow(frame)
 		element.Glow:Show()
 		element.nameGlow:Hide()
 	end
-
-	element:Show()
 end
 
 local function AddTargetIndicator(frame)
@@ -330,9 +329,6 @@ local function AddTargetIndicator(frame)
 	targetIndicator.nameGlow:SetPoint("CENTER", frame, "BOTTOM")
 
 	frame.TargetIndicator = targetIndicator
-	frame:RegisterEvent("PLAYER_TARGET_CHANGED", function() UpdateTargetGlow(frame) end, true)
-
-	UpdateTargetGlow(frame)
 end
 
 -- Quest progress
@@ -354,7 +350,7 @@ function Nameplates:UpdateQuestUnit(_, unit)
 		return
 	end
 
-	unit = unit or self.unit
+	unit = unit or self.__unit
 
 	local isLootQuest, questProgress
 	Core.ScanTip:SetOwner(UIParent, "ANCHOR_NONE")
@@ -538,7 +534,7 @@ end
 
 function Nameplates:UpdateUnitClassify(unit)
 	if not self.ClassifyIndicator then return end
-	if not unit then unit = self.unit end
+	unit = unit or self.__unit
 
 	self.ClassifyIndicator:Hide()
 
@@ -556,18 +552,18 @@ end
 
 -- Mouseover indicator
 function Nameplates:IsMouseoverUnit()
-	if not self or not self.unit then return end
+	if not self or not self.__unit then return end
 
 	if self:IsVisible() and UnitExists("mouseover") then
-		return UnitIsUnit("mouseover", self.unit)
+		return UnitIsUnit("mouseover", self.__unit)
 	end
 	return false
 end
 
 function Nameplates:UpdateMouseoverShown()
-	if not self or not self.unit then return end
+	if not self or not self.__unit then return end
 
-	if self:IsShown() and UnitIsUnit("mouseover", self.unit) then
+	if self:IsShown() and UnitIsUnit("mouseover", self.__unit) then
 		self.HighlightIndicator:Show()
 		self.HighlightUpdater:Show()
 	else
@@ -662,7 +658,6 @@ local function CreateFrameText(frame)
 	frame.healthValue = healthText
 end
 
-local platesList = {}
 function Nameplates:Create()
 	self.mystyle = "Nameplate"
 	self:SetSize(Config.DB["Nameplates"]["PlateWidth"], Config.DB["Nameplates"]["PlateHeight"])
@@ -713,7 +708,7 @@ function Nameplates:Create()
 
 	self:RegisterEvent("PLAYER_FOCUS_CHANGED", Nameplates.UpdateFocusColor, true)
 
-	platesList[self] = self:GetName()
+	platesList[self] = false
 end
 
 local function ToggleAuras(frame)
@@ -802,13 +797,21 @@ local function UpdateSize(frame)
 	frame.nameText:UpdateTag()
 end
 
+local function RefreshPlate(frame)
+	UpdateSize(frame)
+	Nameplates.UpdateUnitClassify(frame)
+	Nameplates.UpdateAuras(frame)
+	UpdateTargetGlow(frame)
+	Nameplates.UpdateTargetChange(frame)
+end
+
 function Nameplates:RefreshAll()
-	for nameplate in pairs(platesList) do
-		UpdateSize(nameplate)
-		Nameplates.UpdateUnitClassify(nameplate)
-		Nameplates.UpdateAuras(nameplate)
-		UpdateTargetGlow(nameplate)
-		Nameplates.UpdateTargetChange(nameplate)
+	for frame, active in pairs(platesList) do
+		if active then
+			RefreshPlate(frame)
+		else
+			frame.refreshOnAdd = true
+		end
 	end
 end
 
@@ -864,7 +867,7 @@ end
 function Nameplates:RefreshPlateType(unit)
 	self.reaction = UnitReaction(unit, "player")
 	self.isFriendly = self.reaction and self.reaction >= 4 and not UnitCanAttack("player", unit)
-	if Config.DB["Nameplates"]["NameOnlyMode"] and self.isFriendly or self.widgetsOnly then
+	if Config.DB["Nameplates"]["NameOnlyMode"] and self.isFriendly then
 		self.plateType = "NameOnly"
 	elseif Config.DB["Nameplates"]["FriendPlate"] and self.isFriendly then
 		self.plateType = "FriendPlate"
@@ -881,7 +884,7 @@ end
 function Nameplates:OnUnitFactionChanged(unit)
 	local nameplate = C_NamePlate_GetNamePlateForUnit(unit)
 	local unitFrame = nameplate and nameplate.unitFrame
-	if unitFrame and unitFrame.unitName then
+	if platesList[unitFrame] then
 		Nameplates.RefreshPlateType(unitFrame, unit)
 	end
 end
@@ -941,53 +944,88 @@ function Nameplates:RefreshByEvents()
 	end
 end
 
-local function UpdateTargetClassPower()
+local function UpdateTargetClassPower(frame)
 	local plate = _G.oUF_TargetPlate
 	if not plate then return end
 
 	local bar = plate.ClassPowerBar
-	local nameplate = C_NamePlate_GetNamePlateForUnit("target")
-	if nameplate then
-		bar:SetParent(nameplate.unitFrame)
+	if frame then
+		bar:SetParent(frame)
 		bar:ClearAllPoints()
-		bar:SetPoint("BOTTOM", nameplate.unitFrame.nameText, "TOP", 0, 5)
+		bar:SetPoint("BOTTOM", frame.nameText, "TOP", 0, 5)
 		bar:Show()
 	else
 		bar:Hide()
 	end
 end
 
-function Nameplates:PostUpdate(event, unit)
-	if not self then return end
+local targetFrame
 
-	if event == "NAME_PLATE_UNIT_ADDED" then
-		self.unitName = UnitName(unit)
-		self.unitGUID = UnitGUID(unit)
-		self.npcID = Core.GetNPCID(self.unitGUID)
-		self.isPlayer = UnitIsPlayer(unit)
+-- The driver skips its target callback when the new target has no eligible plate.
+local function ClearPreviousTarget()
+	if targetFrame and not UnitIsUnit(targetFrame.__unit, "target") then
+		Nameplates.UpdateTargetChange(targetFrame)
+		targetFrame = nil
+		UpdateTargetClassPower(nil)
+	end
+end
 
-		Nameplates.RefreshPlateType(self, unit)
-	elseif event == "NAME_PLATE_UNIT_REMOVED" then
-		self.npcID = nil
-		self.tarBy:SetText("")
-		self.tarByTex:Hide()
+local function UpdatePlate(frame, unit)
+	Nameplates.UpdateTargetChange(frame, unit)
+	Nameplates.UpdateQuestIndicator(frame)
+	Nameplates.UpdateUnitClassify(frame, unit)
+	frame.tarName:SetShown(frame.plateType ~= "NameOnly" and Config.DB["Nameplates"]["TarName"])
+end
+
+local function OnPlateTargeted(frame, _, unit)
+	ClearPreviousTarget()
+	if not platesList[frame] then return end
+	targetFrame = frame
+	UpdateTargetClassPower(frame)
+	UpdatePlate(frame, unit)
+end
+
+local function OnPlateAdded(frame, event, unit)
+	platesList[frame] = true
+	frame.unitName = UnitName(unit)
+	frame.unitGUID = UnitGUID(unit)
+	frame.npcID = Core.GetNPCID(frame.unitGUID)
+	frame.isPlayer = UnitIsPlayer(unit)
+	Nameplates.RefreshPlateType(frame, unit)
+	if frame.refreshOnAdd then
+		RefreshPlate(frame)
+		frame.refreshOnAdd = nil
 	end
 
-	if event ~= "NAME_PLATE_UNIT_REMOVED" then
-		Nameplates.UpdateTargetChange(self)
-		--UF.UpdateQuestUnit(self, event, unit)
-		Nameplates.UpdateQuestIndicator(self)
-		Nameplates.UpdateUnitClassify(self, unit)
-		UpdateTargetClassPower()
-
-		self.tarName:SetShown(self.plateType ~= "NameOnly" and Config.DB["Nameplates"]["TarName"])
+	if UnitIsUnit(unit, "target") then
+		OnPlateTargeted(frame, event, unit)
+	else
+		UpdatePlate(frame, unit)
 	end
+end
+
+local function OnPlateRemoved(frame)
+	-- Widget-only plates can be removed without a matching add callback.
+	if not platesList[frame] then return end
+	platesList[frame] = false
+	if targetFrame == frame then
+		targetFrame = nil
+		UpdateTargetClassPower(nil)
+	end
+	frame.unitName = nil
+	frame.unitGUID = nil
+	frame.npcID = nil
+	frame.isPlayer = nil
+	frame.TargetIndicator:Hide()
+	frame.HighlightUpdater:Hide()
+	frame.tarBy:SetText("")
+	frame.tarByTex:Hide()
 end
 
 -- Player Nameplate
 function Nameplates:Visibility(event)
 	local alpha = Config.DB["Nameplates"]["FadeoutAlpha"]
-	if (event == "PLAYER_REGEN_DISABLED" or InCombatLockdown()) and UnitIsUnit("player", self.unit) then
+	if (event == "PLAYER_REGEN_DISABLED" or InCombatLockdown()) and UnitIsUnit("player", self.__unit) then
 		UIFrameFadeIn(self.Health, .3, self.Health:GetAlpha(), 1)
 		UIFrameFadeIn(self.Health.bg, .3, self.Health.bg:GetAlpha(), 1)
 		UIFrameFadeIn(self.predicFrame, .3, self:GetAlpha(), 1)
@@ -1081,5 +1119,9 @@ function Nameplates:OnLogin()
 
     oUF:RegisterStyle("Nameplates", Nameplates.Create)
     oUF:SetActiveStyle("Nameplates")
-    oUF:SpawnNamePlates("oUF_NPs", Nameplates.PostUpdate)
+    local driver = oUF:SpawnNamePlates("oUF_NPs")
+    driver:SetAddedCallback(OnPlateAdded)
+    driver:SetRemovedCallback(OnPlateRemoved)
+    driver:SetTargetCallback(OnPlateTargeted)
+    Core:RegisterEvent("PLAYER_TARGET_CHANGED", ClearPreviousTarget)
 end

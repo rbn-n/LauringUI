@@ -25,7 +25,7 @@ UF.RaidDirections = {
 }
 
 function UF:UpdateTargetBorder()
-	if UnitIsUnit("target", self.unit) then
+	if UnitIsUnit("target", self.__unit) then
 		self.TargetBorder:Show()
 	else
 		self.TargetBorder:Hide()
@@ -47,7 +47,7 @@ function UF:CreateTargetBorder(frame)
 end
 
 function UF:UpdateThreatBorder(_, unit)
-	if unit ~= self.unit then return end
+	if unit ~= self.__unit then return end
 
 	local element = self.ThreatIndicator
 	local status = UnitThreatSituation(unit)

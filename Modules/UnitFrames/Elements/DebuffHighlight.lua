@@ -85,7 +85,7 @@ function UF:ToggleDebuffHighlight()
 end
 
 local function OnUnitAura(self, _, unit)
-	if unit == self.unit then
+	if unit == self.__unit then
 		UF:CheckForDispellableAura(self, unit)
 	end
 end

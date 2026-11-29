@@ -261,7 +261,7 @@ function UF:SetupParty()
     oUF:SetActiveStyle("Party")
 
     local function CreatePartyHeader(name, width, height)
-        local group = oUF:SpawnHeader(name, nil, nil,
+        local group = oUF:SpawnHeader(name, nil,
             "showPlayer", true,
             "showSolo", true,
             "showParty", true,
@@ -316,7 +316,7 @@ function UF:SetupParty()
     oUF:SetActiveStyle("PartyPet")
 
     local function CreatePetGroup(name, width, height)
-        local group = oUF:SpawnHeader(name, "SecureGroupPetHeaderTemplate", nil,
+        local group = oUF:SpawnHeader(name, "SecureGroupPetHeaderTemplate",
             "showPlayer", true,
             "showSolo", true,
             "showParty", true,
@@ -377,7 +377,7 @@ function UF:SetupRaid()
         local sortByRole = Config.DB["UFs"]["RaidSortByRole"]
         local sortAscending = Config.DB["UFs"]["RaidSortAscending"]
 
-        local group = oUF:SpawnHeader(name, nil, nil,
+        local group = oUF:SpawnHeader(name, nil,
             "showPlayer", true,
             "showSolo", true,
             "showParty", true,

@@ -163,7 +163,7 @@ function UF:OnCastbarUpdate(elapsed)
 			return
 		end
 
-		if self.__owner.unit == "player" then
+		if self.__owner.__unit == "player" then
 			if self.delay ~= 0 then
 				self.Time:SetFormattedText(decimal.." | |cffff0000"..decimal, duration, self.casting and self.max + self.delay or self.max - self.delay)
 			else
