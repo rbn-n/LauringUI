@@ -179,6 +179,7 @@ function UF:CreateHealthAndNameText(frame)
 end
 
 function UF.HealthPostUpdate(element, unit, cur, max)
+    if element.predictionOverlay then UF.UpdatePredictionVisibility(element, unit) end
     if Config.DB["General"]["ClassColoredUFs"] then
         UF.HealthPostUpdateClassColored(element, unit, cur, max)
     else

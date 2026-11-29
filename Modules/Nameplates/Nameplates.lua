@@ -642,6 +642,7 @@ end
 local function CreateFrameText(frame)
 	local textFrame = CreateFrame("Frame", nil, frame)
 	textFrame:SetAllPoints(frame.Health)
+	textFrame:SetFrameLevel(frame.Health:GetFrameLevel() + 2)
 
     local nameFontSize = Config.DB["Nameplates"].NameTextSize
 	local name = Core.CreateFS(textFrame, nameFontSize, "", false, "LEFT", 3, 0)
@@ -674,6 +675,7 @@ function Nameplates:Create()
 
 	self.Health = health
 	self.Health.UpdateColor = Nameplates.UpdateColor
+	self.Health.PostUpdate = UF.UpdatePredictionVisibility
 
 	local tarName = Core.CreateFS(self, Config.DB["Nameplates"]["NameTextSize"]+4)
 	tarName:ClearAllPoints()
@@ -816,7 +818,7 @@ function Nameplates:RefreshAll()
 end
 
 local DisabledElements = {
-	"Health", "Castbar", "HealthPrediction", "ThreatIndicator"
+	"Health", "Castbar", "ThreatIndicator"
 }
 local function UpdateByType(frame)
 	local name = frame.nameText
@@ -959,7 +961,7 @@ local function UpdateTargetClassPower(frame)
 	end
 end
 
-local targetFrame
+local targetFrame, playerPlate
 
 -- The driver skips its target callback when the new target has no eligible plate.
 local function ClearPreviousTarget()
@@ -987,6 +989,10 @@ end
 
 local function OnPlateAdded(frame, event, unit)
 	platesList[frame] = true
+	if UnitIsUnit(unit, "player") then
+		playerPlate = frame
+		Nameplates:ToggleVisibility()
+	end
 	frame.unitName = UnitName(unit)
 	frame.unitGUID = scrubsecretvalues(UnitGUID(unit))
 	frame.npcID = Core.GetNPCID(frame.unitGUID)
@@ -1008,6 +1014,10 @@ local function OnPlateRemoved(frame)
 	-- Widget-only plates can be removed without a matching add callback.
 	if not platesList[frame] then return end
 	platesList[frame] = false
+	if frame == playerPlate then
+		playerPlate = nil
+		Nameplates.StopPlayerPlateFade(frame)
+	end
 	if targetFrame == frame then
 		targetFrame = nil
 		UpdateTargetClassPower(nil)
@@ -1022,38 +1032,37 @@ local function OnPlateRemoved(frame)
 	frame.tarByTex:Hide()
 end
 
--- Player Nameplate
+-- Prediction and backdrop inherit the health bar's alpha.
 function Nameplates:Visibility(event)
-	local alpha = Config.DB["Nameplates"]["FadeoutAlpha"]
+	local health = self.Health
 	if (event == "PLAYER_REGEN_DISABLED" or InCombatLockdown()) and UnitIsUnit("player", self.__unit) then
-		UIFrameFadeIn(self.Health, .3, self.Health:GetAlpha(), 1)
-		UIFrameFadeIn(self.Health.bg, .3, self.Health.bg:GetAlpha(), 1)
-		UIFrameFadeIn(self.predicFrame, .3, self:GetAlpha(), 1)
+		UIFrameFadeIn(health, .3, health:GetAlpha(), 1)
 	else
-		UIFrameFadeOut(self.Health, 2, self.Health:GetAlpha(), alpha)
-		UIFrameFadeOut(self.Health.bg, 2, self.Health.bg:GetAlpha(), alpha)
-		UIFrameFadeOut(self.predicFrame, 2, self:GetAlpha(), alpha)
+		UIFrameFadeOut(health, 2, health:GetAlpha(), Config.DB.Nameplates.FadeoutAlpha)
 	end
 end
 
-function Nameplates:ToggleVisibility()
-	local plate = _G.oUF_PlayerPlate
-	if not plate then return end
+function Nameplates.StopPlayerPlateFade(plate)
+	plate:UnregisterEvent("UNIT_EXITED_VEHICLE", Nameplates.Visibility)
+	plate:UnregisterEvent("UNIT_ENTERED_VEHICLE", Nameplates.Visibility)
+	plate:UnregisterEvent("PLAYER_ENTERING_WORLD", Nameplates.Visibility)
+	plate:UnregisterEvent("PLAYER_REGEN_ENABLED", Nameplates.Visibility)
+	plate:UnregisterEvent("PLAYER_REGEN_DISABLED", Nameplates.Visibility)
+	UIFrameFadeRemoveFrame(plate.Health)
+	plate.Health:SetAlpha(1)
+end
 
-	if Config.DB["Nameplates"]["Fadeout"] then
-		plate:RegisterEvent("UNIT_EXITED_VEHICLE", Nameplates.Visibility)
-		plate:RegisterEvent("UNIT_ENTERED_VEHICLE", Nameplates.Visibility)
-		plate:RegisterEvent("PLAYER_REGEN_ENABLED", Nameplates.Visibility, true)
-		plate:RegisterEvent("PLAYER_REGEN_DISABLED", Nameplates.Visibility, true)
-		plate:RegisterEvent("PLAYER_ENTERING_WORLD", Nameplates.Visibility, true)
-		Nameplates.Visibility(plate)
+function Nameplates:ToggleVisibility()
+	if not playerPlate then return end
+	if Config.DB.Nameplates.Fadeout then
+		playerPlate:RegisterEvent("UNIT_EXITED_VEHICLE", Nameplates.Visibility)
+		playerPlate:RegisterEvent("UNIT_ENTERED_VEHICLE", Nameplates.Visibility)
+		playerPlate:RegisterEvent("PLAYER_ENTERING_WORLD", Nameplates.Visibility, true)
+		playerPlate:RegisterEvent("PLAYER_REGEN_ENABLED", Nameplates.Visibility, true)
+		playerPlate:RegisterEvent("PLAYER_REGEN_DISABLED", Nameplates.Visibility, true)
+		Nameplates.Visibility(playerPlate)
 	else
-		plate:UnregisterEvent("UNIT_EXITED_VEHICLE", Nameplates.Visibility)
-		plate:UnregisterEvent("UNIT_ENTERED_VEHICLE", Nameplates.Visibility)
-		plate:UnregisterEvent("PLAYER_REGEN_ENABLED", Nameplates.Visibility)
-		plate:UnregisterEvent("PLAYER_REGEN_DISABLED", Nameplates.Visibility)
-		plate:UnregisterEvent("PLAYER_ENTERING_WORLD", Nameplates.Visibility)
-		Nameplates.Visibility(plate, "PLAYER_REGEN_DISABLED")
+		Nameplates.StopPlayerPlateFade(playerPlate)
 	end
 end
 
