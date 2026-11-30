@@ -51,6 +51,10 @@ Party and raid frames use native aura groups for the two bottom-center encounter
 - Blizzard-style debuffs use the client's raid visibility and debuff ordering. Click-through applies to all four icons. The dispel overlay uses the client's current player-dispellable filter and the existing type colors at half opacity. With multiple eligible dispels it selects by aura instance ID.
 - Group filters and bounds update when settings change. Size and mouse edits to existing protected buttons finish when aura restrictions lift. No aura scan, expiration arithmetic or spell-ID lookup against live aura data runs in addon Lua.
 
-## Remaining integration work
+## Castbars and interrupts on Forever
 
-Migrate cast timing and replace the plate combat-log interrupt subscription with the unit cast callback.
+Unit frames and nameplates use pinned oUF's status bar timer and a native duration text binding. Casts show elapsed and total seconds; channels show remaining and total seconds, to one decimal place. Normal stops follow oUF's next-update hide. The former frame-rate-dependent fade and infinity substitution are gone. Nameplates retain the half-second failure or interruption hold, fading over its final tenth of a second. The animation also ends a hold when the upstream countdown lands exactly on zero. Player latency uses oUF's network-latency estimate. Positive player cast pushback colors the total red; channel pushback uses the updated native duration.
+
+Cast names and icons pass directly to their widgets. Native color selection and shield opacity support restricted interruptibility. Nameplate major-spell glow and player channel tick marks require a readable spell ID. The saved spell list is unchanged. Target names with restricted identity use neutral text color.
+
+Nameplate interruption text uses the interrupter GUID supplied to `PostCastInterrupted` when the GUID and resolved identity are readable. Otherwise the bar displays the localized generic interrupt message. Nameplates no longer subscribe to combat-log interrupts. The shared combat-log dispatch in `Init.lua` remains a separate compatibility issue for consumers of that event.

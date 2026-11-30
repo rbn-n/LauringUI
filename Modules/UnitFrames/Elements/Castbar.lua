@@ -5,14 +5,9 @@ local UF = Core:GetModule("UnitFrames")
 
 local x1, x2, y1, y2 = unpack(DB.TexCoord)
 
-local unpack, min, format, strupper = unpack, min, format, strupper
-local GetTime, UnitName = GetTime, UnitName
-local UnitIsUnit, UnitExists = UnitIsUnit, UnitExists
-
 local CastbarCompleteColor = {.1, .8, 0}
 local CastbarFailColor = {1, .1, 0}
 
-local ticks = {}
 local channelingTicks = {
 	-- Death Knight
 	[42650]	= 8, -- Army of the Dead
@@ -152,88 +147,48 @@ local channelingTicks = {
 	[746]	= 6, -- Linen Bandage
 }
 
-function UF:OnCastbarUpdate(elapsed)
-	if self.casting or self.channeling then
-		local decimal = self.decimal
+local formatter = C_StringUtil.CreateNumericRuleFormatter()
+formatter:SetBreakpoints({{threshold = 0, format = "%.1f"}})
+local properties = Enum.DurationTextBindingProperty
+local total = {property = properties.TotalDuration, formatter = formatter}
+local castTime = {{property = properties.ElapsedDuration, formatter = formatter}, total}
+local channelTime = {{property = properties.RemainingDuration, formatter = formatter}, total}
 
-		local duration = self.casting and (self.duration + elapsed) or (self.duration - elapsed)
-		if (self.casting and duration >= self.max) or (self.channeling and duration <= 0) then
-			self.casting = nil
-			self.channeling = nil
-			return
-		end
-
-		if self.__owner.__unit == "player" then
-			if self.delay ~= 0 then
-				self.Time:SetFormattedText(decimal.." | |cffff0000"..decimal, duration, self.casting and self.max + self.delay or self.max - self.delay)
-			else
-				self.Time:SetFormattedText(decimal.." | "..decimal, duration, self.max)
-			end
-		else
-			if duration > 1e4 then
-				self.Time:SetText("∞ | ∞")
-			else
-				self.Time:SetFormattedText(decimal.." | "..decimal, duration, self.casting and self.max + self.delay or self.max - self.delay)
-			end
-		end
-		self.duration = duration
-		self:SetValue(duration)
-		self.Spark:SetPoint("CENTER", self, "LEFT", (duration / self.max) * self:GetWidth(), 0)
-	elseif self.holdTime > 0 then
-		self.holdTime = self.holdTime - elapsed
+local function UpdateSpellTarget(bar, unit)
+	local label = bar.spellTarget
+	if not label then return end
+	local target = unit.."target"
+	if not bar.castActive or not Config.DB.Nameplates.CastTarget or not UnitExists(target) then
+		label:SetText("")
+	elseif not C_Secrets.ShouldUnitComparisonBeSecret(target, "player") and UnitIsUnit(target, "player") then
+		label:SetTextColor(1, 0, 0)
+		label:SetText(">"..strupper(YOU).."<")
 	else
-		self.Spark:Hide()
-		local alpha = self:GetAlpha() - .02
-		if alpha > 0 then
-			self:SetAlpha(alpha)
+		if C_Secrets.ShouldUnitIdentityBeSecret(target) then
+			label:SetTextColor(1, 1, 1)
 		else
-			self.fadeOut = nil
-			self:Hide()
+			label:SetTextColor(Core.UnitColor(target))
 		end
+		label:SetText(UnitName(target))
 	end
 end
 
-function UF:OnCastSent()
-	local element = self.Castbar
-	if not element.SafeZone then return end
-	element.__sendTime = GetTime()
-end
-
-local function ResetSpellTarget(self)
-	if self.spellTarget then
-		self.spellTarget:SetText("")
-	end
-end
-
-local function UpdateSpellTarget(self, unit)
-	if not Config.DB["Nameplates"]["CastTarget"] then return end
-	if not self.spellTarget then return end
-
-	local unitTarget = unit and unit.."target"
-	if unitTarget and UnitExists(unitTarget) then
-		local nameString
-		if UnitIsUnit(unitTarget, "player") then
-			nameString = format("|cffff0000%s|r", ">"..strupper(YOU).."<")
-		else
-			nameString = Core.HexRGB(Core.UnitColor(unitTarget))..UnitName(unitTarget)
-		end
-		self.spellTarget:SetText(nameString)
+local function UpdateCastBarColor(bar, unit, _, notInterruptible)
+	if not bar.castActive then return end
+	local normal = Config.DB.Castbars.CastingColor
+	if unit == "player" or (not C_Secrets.ShouldUnitComparisonBeSecret(unit, "player") and UnitIsUnit(unit, "player"))
+		or (not issecretvalue(notInterruptible) and notInterruptible == nil) then
+		bar:SetStatusBarColor(normal.r, normal.g, normal.b)
 	else
-		ResetSpellTarget(self) -- when unit loses target
+		local locked = Config.DB.Castbars.NotInterruptColor
+		local selectColor = C_CurveUtil.EvaluateColorValueFromBoolean
+		bar:SetStatusBarColor(selectColor(notInterruptible, locked.r, normal.r),
+			selectColor(notInterruptible, locked.g, normal.g), selectColor(notInterruptible, locked.b, normal.b))
 	end
-end
-
-local function UpdateCastBarColor(self, unit)
-	local color = Config.DB["Castbars"]["CastingColor"]
-
-	if not UnitIsUnit(unit, "player") and self.notInterruptible then
-		color = Config.DB["Castbars"]["NotInterruptColor"]
-	end
-
-	self:SetStatusBarColor(color.r, color.g, color.b)
 end
 
 local function CreateAndUpdateBarTicks(bar, numTicks)
+	local ticks = bar.channelTicks
 	for i = 1, #ticks do
 		ticks[i]:Hide()
 	end
@@ -256,85 +211,75 @@ local function CreateAndUpdateBarTicks(bar, numTicks)
 	end
 end
 
-function UF:PostCastStart(unit)
-	self:SetAlpha(1)
-	self.Spark:Show()
-	local safeZone = self.SafeZone
-
-	if unit == "vehicle" then
-		if safeZone then
-			safeZone:Hide()
-		end
-	elseif unit == "player" then
-		if safeZone then
-			local sendTime = self.__sendTime
-			local timeDiff = sendTime and min((GetTime() - sendTime), self.max)
-			if timeDiff and timeDiff ~= 0 then
-				safeZone:SetWidth(self:GetWidth() * timeDiff / self.max)
-				safeZone:Show()
-			else
-				safeZone:Hide()
-			end
-			self.__sendTime = nil
-		end
-
-		local numTicks = 0
-		if self.channeling then
-			numTicks = channelingTicks[self.spellID] or 0
-		end
-		CreateAndUpdateBarTicks(self, numTicks)
+local function PostCastStart(bar, unit, spellID, notInterruptible, _, texture)
+	if bar.failureFade then bar.failureFade:Stop() end
+	bar.castActive = true
+	-- isEmpowered is NeverSecret, false for ordinary channels and absent outside channels.
+	local channel = select(9, UnitChannelInfo(unit)) == false
+	bar.Time.binding:SetTextFormat("{} | {}", channel and channelTime or castTime)
+	bar.Time.binding:SetEnabled(true)
+	if bar.SafeZone then
+		bar.SafeZone:SetShown(unit == "player")
+		local ticks
+		if unit == "player" and channel and not issecretvalue(spellID) then ticks = channelingTicks[spellID] end
+		CreateAndUpdateBarTicks(bar, ticks)
 	end
-
-	UpdateCastBarColor(self, unit)
-
-	if self.Icon then
-		local texture = self.Icon:GetTexture()
-		if not texture or texture == 136235 then
-			self.Icon:SetTexture(136243)
-		end
-	end
-
-	if self.__owner.mystyle == "Nameplate" then
-		if Config.DB["Nameplates"]["CastbarGlow"] and Config.Nameplates.MajorSpells[self.spellID] then
-			Core.ShowOverlayGlow(self.glowFrame)
+	if not issecretvalue(texture) and texture == 136235 then bar.Icon:SetTexture(136243) end
+	UpdateCastBarColor(bar, unit, spellID, notInterruptible)
+	if bar.glowFrame then
+		if Config.DB.Nameplates.CastbarGlow and not issecretvalue(spellID) and bar.majorSpells[spellID] then
+			Core.ShowOverlayGlow(bar.glowFrame)
 		else
-			Core.HideOverlayGlow(self.glowFrame)
+			Core.HideOverlayGlow(bar.glowFrame)
 		end
-
-		UpdateSpellTarget(self, unit)
+		UpdateSpellTarget(bar, unit)
 	end
 end
 
-function UF:PostCastUpdate(unit)
-	UpdateSpellTarget(self, unit)
-end
-
-function UF:PostUpdateInterruptible(unit)
-	UpdateCastBarColor(self, unit)
-end
-
-function UF:PostCastStop()
-	if not self.fadeOut then
-		self:SetStatusBarColor(unpack(CastbarCompleteColor))
-		self.fadeOut = true
+local function PostCastUpdate(bar, unit, _, duration, direction)
+	if unit == "player" and direction == Enum.StatusBarTimerDirection.ElapsedTime then
+		-- Build 71139 exposes casting pushback in milliseconds as NeverSecret.
+		local delay = select(11, UnitCastingInfo(unit))
+		bar.Time.binding:SetTextFormat(delay and delay > 0 and "{} | |cffff0000{}|r" or "{} | {}", castTime)
 	end
-	self:Show()
-	ResetSpellTarget(self)
+	UpdateSpellTarget(bar, unit)
 end
 
-function UF:PostChannelStop()
-	self.fadeOut = true
-	self:SetValue(0)
-	self:Show()
-	ResetSpellTarget(self)
+local function ClearCastPresentation(bar)
+	bar.castActive = nil
+	if bar.failureFade then bar.failureFade:Stop() end
+	bar.Time.binding:SetEnabled(false)
+	bar.Time:SetText("")
+	if bar.SafeZone then
+		bar.SafeZone:Hide()
+		CreateAndUpdateBarTicks(bar)
+	end
+	if bar.Shield then bar.Shield:SetAlpha(0) end
+	if bar.spellTarget then bar.spellTarget:SetText("") end
+	if bar.glowFrame then Core.HideOverlayGlow(bar.glowFrame) end
 end
 
-function UF:PostCastFailed()
-	self:SetStatusBarColor(unpack(CastbarFailColor))
-	self:SetValue(self.max or 1)
-	self.fadeOut = true
-	self:Show()
-	ResetSpellTarget(self)
+local function PostCastStop(bar)
+	if not bar.castActive then return end
+	ClearCastPresentation(bar)
+	bar:SetStatusBarColor(unpack(CastbarCompleteColor))
+end
+
+local function PostCastFail(bar)
+	ClearCastPresentation(bar)
+	bar:SetStatusBarColor(unpack(CastbarFailColor))
+	if bar.failureFade then bar.failureFade:Play() end
+end
+
+local function PostCastInterrupted(bar, unit, spellID, interruptedBy)
+	PostCastFail(bar)
+	bar.Text:SetText(INTERRUPTED)
+	if not bar.spellTarget or not Config.DB.Nameplates.Interruptor or issecretvalue(interruptedBy) or not interruptedBy then return end
+	local name = UnitNameFromGUID(interruptedBy)
+	if issecretvalue(name) or not name or name == "" then return end
+	local _, class = UnitClassFromGUID(interruptedBy)
+	if issecretvalue(class) then return end
+	bar.Text:SetText(INTERRUPTED.." > "..Core.HexRGB(Core:ClassColor(class))..name.."|r")
 end
 
 function UF:ToggleCastBar(unit)
@@ -372,7 +317,7 @@ local function CreateIcon(castbar, mystyle)
 	Core.SetBD(castbar.Icon)
 end
 
-local function CreateSafeZone(castbar, frame)
+local function CreateSafeZone(castbar)
 	local safeZone = castbar:CreateTexture(nil, "OVERLAY")
 	safeZone:SetTexture(DB.StatusBarTexture2)
 	safeZone:SetVertexColor(1, 0, 0, .6)
@@ -381,14 +326,7 @@ local function CreateSafeZone(castbar, frame)
 	castbar:SetFrameLevel(10)
 	castbar.SafeZone = safeZone
 
-	UF:ToggleCastBarLatency(frame)
-end
-
-function UF:ToggleCastBarLatency(frame)
-	frame = frame or oUF_Player
-	if not frame then return end
-
-	frame:RegisterEvent("CURRENT_SPELL_CAST_CHANGED", UF.OnCastSent, true)
+	castbar.channelTicks = {}
 end
 
 local function CreateBarMover(bar, text, value, anchor)
@@ -399,7 +337,7 @@ local function CreateBarMover(bar, text, value, anchor)
 end
 
 local function UpdateNameplateSpellTarget(self, _, unit)
-	UF.PostCastUpdate(self.Castbar, unit)
+	UpdateSpellTarget(self.Castbar, unit)
 end
 
 local function SetupNameplateSpecifics(frame, castbar, name, timer)
@@ -416,6 +354,16 @@ local function SetupNameplateSpecifics(frame, castbar, name, timer)
 	castbar.Icon:SetSize(iconSize, iconSize)
 	castbar.Icon:SetPoint("BOTTOMRIGHT", castbar, "BOTTOMLEFT", -5, 0)
 	castbar.timeToHold = .5
+	-- Finish even if the pinned hold countdown lands exactly on zero.
+	local fade = castbar:CreateAnimationGroup()
+	local alpha = fade:CreateAnimation("Alpha")
+	alpha:SetFromAlpha(1)
+	alpha:SetToAlpha(0)
+	alpha:SetStartDelay(.4)
+	alpha:SetDuration(.1)
+	fade:SetScript("OnFinished", function() castbar:Hide() end)
+	castbar.failureFade = fade
+	castbar.majorSpells = Core:GetModule("Nameplates").MajorSpells
 
 	castbar.glowFrame = Core.CreateGlowFrame(castbar, iconSize)
 	castbar.glowFrame:SetPoint("CENTER", castbar.Icon)
@@ -431,9 +379,11 @@ end
 
 function UF:CreateCastbar(frame)
 	local mystyle = frame.mystyle
-	if mystyle ~= "Nameplate" and not Config.DB.Castbars.Enable then return end
+	if mystyle ~= "Nameplate" and (not Config.DB.Castbars.Enable or not Config.DB.Castbars["Show"..mystyle]) then return end
 
-	local castbar = CreateFrame("StatusBar", "oUF_Castbar"..mystyle, frame)
+	local barName
+	if mystyle ~= "Nameplate" and mystyle ~= "Arena" and mystyle ~= "Boss" then barName = "oUF_Castbar"..mystyle end
+	local castbar = CreateFrame("StatusBar", barName, frame)
 	castbar:SetStatusBarTexture(DB.StatusBarTexture2)
 	castbar:SetStatusBarColor(.3, .7, 1)
 
@@ -463,23 +413,22 @@ function UF:CreateCastbar(frame)
 	Core:CreateBorder(castbar, 1)
 
 	if mystyle == "Player" then
-		CreateSafeZone(castbar, frame)
+		CreateSafeZone(castbar)
 	elseif mystyle == "Nameplate" then
 		SetupNameplateSpecifics(frame, castbar, name, timer)
 	end
 
-	castbar.decimal = "%.1f"
+	timer.binding = C_DurationUtil.CreateDurationTextBinding()
+	timer.binding:SetTextFormat("{} | {}", castTime)
 	castbar.Time = timer
 	castbar.Text = name
-	castbar.OnUpdate = UF.OnCastbarUpdate
-	castbar.PostCastStart = UF.PostCastStart
-	castbar.PostChannelStart = UF.PostCastStart
-	castbar.PostCastStop = UF.PostCastStop
-	castbar.PostChannelStop = UF.PostChannelStop
-	castbar.PostCastDelayed = UF.PostCastUpdate
-	castbar.PostChannelUpdate = UF.PostCastUpdate
-	castbar.PostCastFailed = UF.PostCastFailed
-	castbar.PostCastInterruptible = UF.PostUpdateInterruptible
+	castbar.PostCastStart = PostCastStart
+	castbar.PostCastUpdate = PostCastUpdate
+	castbar.PostCastStop = PostCastStop
+	castbar.PostCastFail = PostCastFail
+	castbar.PostCastInterrupted = PostCastInterrupted
+	castbar.PostCastInterruptible = UpdateCastBarColor
+	castbar:HookScript("OnHide", ClearCastPresentation)
 
 	frame.Castbar = castbar
 end

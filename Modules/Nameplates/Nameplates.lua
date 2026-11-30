@@ -10,10 +10,9 @@ local UnitThreatSituation, UnitIsTapDenied, UnitPlayerControlled = UnitThreatSit
 local UnitIsUnit = oUF.Private.unitIsUnit
 local UnitReaction, UnitIsConnected, UnitIsPlayer, UnitSelectionColor = UnitReaction, UnitIsConnected, UnitIsPlayer, UnitSelectionColor
 local UnitClassification, UnitExists, InCombatLockdown, UnitCanAttack = UnitClassification, UnitExists, InCombatLockdown, UnitCanAttack
-local UnitGUID, GetPlayerInfoByGUID, Ambiguate, UnitName, UnitHealth, UnitHealthMax = UnitGUID, GetPlayerInfoByGUID, Ambiguate, UnitName, UnitHealth, UnitHealthMax
+local UnitGUID, UnitName, UnitHealth, UnitHealthMax = UnitGUID, UnitName, UnitHealth, UnitHealthMax
 local SetCVar, UIFrameFadeIn, UIFrameFadeOut = SetCVar, UIFrameFadeIn, UIFrameFadeOut
 local C_NamePlate_GetNamePlateForUnit = C_NamePlate.GetNamePlateForUnit
-local INTERRUPTED = INTERRUPTED
 local _QuestieTooltips, _QuestiePlayer
 
 local DBM, QuestieLoader = DBM, QuestieLoader
@@ -608,26 +607,6 @@ local function MouseoverIndicator(frame)
 	frame.HighlightUpdater = updater
 end
 
--- Interrupt info on castbars
-function Nameplates:UpdateSpellInterruptor(...)
-	if not Config.DB["Nameplates"]["Interruptor"] then return end
-
-	local _, _, sourceGUID, sourceName, _, _, destGUID = ...
-	if destGUID == self.unitGUID and sourceGUID and sourceName and sourceName ~= "" then
-		local _, class = GetPlayerInfoByGUID(sourceGUID)
-		local r, g, b = Core.ClassColor(class)
-		local color = Core.HexRGB(r, g, b)
-		local ambiguateSourceName = Ambiguate(sourceName, "short")
-		self.Castbar.Text:SetText(INTERRUPTED.." > "..color..ambiguateSourceName)
-		self.Castbar.Time:SetText("")
-	end
-end
-
-local function SpellInterruptor(frame)
-	if not frame.Castbar then return end
-	frame:RegisterCombatEvent("SPELL_INTERRUPT", Nameplates.UpdateSpellInterruptor)
-end
-
 local function ShowUnitTargeted(frame)
 	local tex = frame:CreateTexture()
 	tex:SetSize(20, 20)
@@ -705,7 +684,6 @@ function Nameplates:Create()
 	AddTargetIndicator(self)
 	AddCreatureIcon(self)
 	AddQuestIcon(self)
-	SpellInterruptor(self)
 	ShowUnitTargeted(self)
 
 	self:RegisterEvent("PLAYER_FOCUS_CHANGED", Nameplates.UpdateFocusColor, true)
@@ -1027,6 +1005,7 @@ local function OnPlateRemoved(frame)
 	-- Widget-only plates can be removed without a matching add callback.
 	if not platesList[frame] then return end
 	platesList[frame] = false
+	frame.Castbar:Hide()
 	if frame == playerPlate then
 		playerPlate = nil
 		Nameplates.StopPlayerPlateFade(frame)
