@@ -2,7 +2,7 @@ local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
 local G = Core:GetModule("GUI")
 
-local GetSpellInfo, GetSpellTexture = GetSpellInfo, GetSpellTexture
+local GetSpellName, GetSpellTexture = C_Spell.GetSpellName, C_Spell.GetSpellTexture
 
 local function RefreshNameplateFilters()
 	Core:GetModule("Nameplates"):RefreshFilters()
@@ -29,7 +29,7 @@ local function SetupNameplateFilter(parent)
 	}
 
     local function createBar(parent, index, spellID)
-        local name, _, texture = GetSpellInfo(spellID)
+        local name, texture = GetSpellName(spellID), GetSpellTexture(spellID)
         local bar = CreateFrame("Frame", nil, parent, "BackdropTemplate")
         bar:SetSize(220, 30)
         Core.CreateBD(bar, .3)
@@ -66,7 +66,7 @@ local function SetupNameplateFilter(parent)
 
     local function addClick(parent, index)
         local spellID = tonumber(parent.box:GetText())
-        if not spellID or not GetSpellInfo(spellID) then
+        if not spellID or not GetSpellName(spellID) then
             UIErrorsFrame:AddMessage(DB.InfoColor .. L["Incorrect SpellID"])
             return
         end
@@ -136,11 +136,12 @@ local function NameplateColorDots(parent)
 	if exatraGuis[guiName] then return end
 
 	local panel = G:CreateExtraGUI(parent, guiName, L["ColorDotsList"].."*", true)
+	panel:SetScript("OnHide", RefreshNameplateFilters)
 
 	local barTable = {}
 
 	local function createBar(barParent, spellID, isNew)
-		local spellName = GetSpellInfo(spellID)
+		local spellName = GetSpellName(spellID)
 		local texture = GetSpellTexture(spellID)
 
 		local bar = CreateFrame("Frame", nil, barParent, "BackdropTemplate")
@@ -179,7 +180,7 @@ local function NameplateColorDots(parent)
 	local function addClick(button)
 		local owner = button.__owner
 		local spellID = tonumber(owner.box:GetText())
-		if not spellID or not GetSpellInfo(spellID) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Incorrect SpellID"]) return end
+		if not spellID or not GetSpellName(spellID) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Incorrect SpellID"]) return end
 		if Config.DB["Nameplates"]["DotSpells"][spellID] then UIErrorsFrame:AddMessage(DB.InfoColor..L["Existing ID"]) return end
 		Config.DB["Nameplates"]["DotSpells"][spellID] = true
 		createBar(owner.child, spellID, true)
@@ -377,7 +378,7 @@ local function PlateCastbarGlow(parent)
 	local barTable = {}
 
 	local function createBar(barParent, spellID)
-		local spellName = GetSpellInfo(spellID)
+		local spellName = GetSpellName(spellID)
 		local texture = GetSpellTexture(spellID)
 
 		local bar = CreateFrame("Frame", nil, barParent, "BackdropTemplate")
@@ -414,7 +415,7 @@ local function PlateCastbarGlow(parent)
 	local function addClick(button)
 		local owner = button.__owner
 		local spellID = tonumber(owner.box:GetText())
-		if not spellID or not GetSpellInfo(spellID) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Incorrect SpellID"]) return end
+		if not spellID or not GetSpellName(spellID) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Incorrect SpellID"]) return end
 		local modValue = LauringUIAccountDB["MajorSpells"][spellID]
 		if modValue or modValue == nil and Config.Nameplates.MajorSpells[spellID] then UIErrorsFrame:AddMessage(DB.InfoColor..L["Existing ID"]) return end
 		LauringUIAccountDB["MajorSpells"][spellID] = true

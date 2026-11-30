@@ -19,7 +19,7 @@ local _QuestieTooltips, _QuestiePlayer
 local DBM, QuestieLoader = DBM, QuestieLoader
 local Codex, CodexDB, CodexMap = Codex, CodexDB, CodexMap
 local GetNumQuestLogEntries, GetQuestLogTitle = GetNumQuestLogEntries, GetQuestLogTitle
-local GetSpellInfo = GetSpellInfo
+local GetSpellName = C_Spell.GetSpellName
 
 local platesList = {}
 
@@ -72,9 +72,12 @@ local function BlockAddons()
 	end
 
 	local function showAurasForDBM(_, _, _, spellID)
-		if not tonumber(spellID) then return end
+		if issecretvalue(spellID) then return end
+		spellID = tonumber(spellID)
+		if not spellID then return end
 		if not Config.Nameplates.WhiteList[spellID] then
 			Config.Nameplates.WhiteList[spellID] = true
+			Nameplates:RefreshFilters()
 		end
 	end
 
@@ -184,7 +187,7 @@ function Nameplates:UpdateColor(_, unit)
             r, g, b = focusColor.r, focusColor.g, focusColor.b
         elseif isCustomUnit then
             r, g, b = customColor.r, customColor.g, customColor.b
-        elseif self.Auras.hasTheDot then
+        elseif self.hasTheDot then
             r, g, b = dotColor.r, dotColor.g, dotColor.b
         elseif isPlayer and isFriendly then
             if Config.DB["Nameplates"]["FriendlyCC"] then
@@ -691,9 +694,6 @@ function Nameplates:Create()
 	UF:CreateAuras(self)
 	CreateThreatColor(self)
 
-	self.Auras.showStealableBuffs = Config.DB["Nameplates"]["DispellMode"] == 1
-	self.Auras.alwaysShowStealable = Config.DB["Nameplates"]["DispellMode"] == 2
-
 	local title = Core.CreateFS(self, Config.DB["Nameplates"]["NameTextSize"]-1)
 	title:ClearAllPoints()
 	title:SetPoint("TOP", self.nameText, "BOTTOM", 0, -3)
@@ -713,34 +713,45 @@ function Nameplates:Create()
 	platesList[self] = false
 end
 
-local function ToggleAuras(frame)
-	if Config.DB["Nameplates"]["PlateAuras"] then
-		if not frame:IsElementEnabled("Auras") then
-			frame:EnableElement("Auras")
+local function HasConfiguredDot(unit)
+	local db = Config.DB.Nameplates
+	if not db.PlateAuras or not db.ColorByDot or not next(db.DotSpells) or C_Secrets.ShouldAurasBeSecret() then return false end
+	local index = 1
+	while true do
+		local aura = C_UnitAuras.GetAuraDataByIndex(unit, index, "HARMFUL|PLAYER")
+		if issecretvalue(aura) then return false end
+		if not aura then return false end
+		if canaccesstable(aura) then
+			local id = aura.spellId
+			if not issecretvalue(id) and db.DotSpells[id] then return true end
 		end
-	else
-		if frame:IsElementEnabled("Auras") then
-			frame:DisableElement("Auras")
-		end
+		index = index + 1
+	end
+end
+
+local function UpdateDotColor(frame, _, unit)
+	local hasDot = HasConfiguredDot(unit)
+	if frame.hasTheDot ~= hasDot then
+		frame.hasTheDot = hasDot
+		Nameplates.UpdateColor(frame, nil, unit)
+	end
+end
+
+local function RefreshDotColors()
+	if not Config.DB.Nameplates.ColorByDot then return end
+	for frame, active in pairs(platesList) do
+		if active then UpdateDotColor(frame, nil, frame.__unit) end
 	end
 end
 
 function Nameplates:UpdateAuras()
-	ToggleAuras(self)
-
-	if not Config.DB["Nameplates"]["PlateAuras"] then return end
-
-	local element = self.Auras
-	element:SetPoint("BOTTOMLEFT", self.nameText, "TOPLEFT", 0, 5)
-	element.numTotal = Config.DB["Nameplates"]["maxAuras"]
-	element.size = Config.DB["Nameplates"]["AuraSize"]
-	element.fontSize = Config.DB["Nameplates"]["FontSize"]
-	element.showDebuffType = Config.DB["Nameplates"]["DebuffColor"]
-	element.showStealableBuffs = Config.DB["Nameplates"]["DispellMode"] == 1
-	element.alwaysShowStealable = Config.DB["Nameplates"]["DispellMode"] == 2
-	element.desaturateDebuff = Config.DB["Nameplates"]["Desaturate"]
-	UF:UpdateAuraContainer(self, element, element.numTotal)
-	element:ForceUpdate()
+	UF:RefreshPlateAuras(self)
+	if Config.DB.Nameplates.ColorByDot and Config.DB.Nameplates.PlateAuras and next(Config.DB.Nameplates.DotSpells) then
+		self:RegisterEvent("UNIT_AURA", UpdateDotColor)
+	else
+		self:UnregisterEvent("UNIT_AURA", UpdateDotColor)
+	end
+	if self.__unit then UpdateDotColor(self, nil, self.__unit) end
 end
 
 local nameTags = {
@@ -863,7 +874,7 @@ local function UpdateByType(frame)
 
 	UpdateSize(frame)
 	UpdateTargetGlow(frame)
-	ToggleAuras(frame)
+	Nameplates.UpdateAuras(frame)
 end
 
 function Nameplates:RefreshPlateType(unit)
@@ -997,7 +1008,9 @@ local function OnPlateAdded(frame, event, unit)
 	frame.unitGUID = scrubsecretvalues(UnitGUID(unit))
 	frame.npcID = Core.GetNPCID(frame.unitGUID)
 	frame.isPlayer = UnitIsPlayer(unit)
+	local previousType = frame.previousType
 	Nameplates.RefreshPlateType(frame, unit)
+	if previousType == frame.plateType and not frame.refreshOnAdd then Nameplates.UpdateAuras(frame) end
 	if frame.refreshOnAdd then
 		RefreshPlate(frame)
 		frame.refreshOnAdd = nil
@@ -1022,6 +1035,8 @@ local function OnPlateRemoved(frame)
 		targetFrame = nil
 		UpdateTargetClassPower(nil)
 	end
+	frame.hasTheDot = nil
+	frame:UnregisterEvent("UNIT_AURA", UpdateDotColor)
 	frame.unitName = nil
 	frame.unitGUID = nil
 	frame.npcID = nil
@@ -1071,7 +1086,7 @@ function Nameplates:RefreshMajorSpells()
 	wipe(Nameplates.MajorSpells)
 
 	for spellID in pairs(Config.Nameplates.MajorSpells) do
-		local name = GetSpellInfo(spellID)
+		local name = GetSpellName(spellID)
 		if name then
 			local modValue = LauringUIAccountDB["MajorSpells"][spellID]
 			if modValue == nil then
@@ -1089,12 +1104,14 @@ end
 
 Nameplates.NameplateWhite = {}
 Nameplates.NameplateBlack = {}
+Nameplates.auraListExclusions = {}
+Nameplates.auraListRevision = 0
 
 local function RefreshNameplateFilter(list, key)
 	wipe(Nameplates[key])
 
 	for spellID in pairs(list) do
-		local name = GetSpellInfo(spellID)
+		local name = GetSpellName(spellID)
 		if name then
 			if LauringUIAccountDB[key][spellID] == nil then
 				Nameplates[key][spellID] = true
@@ -1112,6 +1129,14 @@ end
 function Nameplates:RefreshFilters()
 	RefreshNameplateFilter(Config.Nameplates.WhiteList, "NameplateWhite")
 	RefreshNameplateFilter(Config.Nameplates.BlackList, "NameplateBlack")
+	local excluded = Nameplates.auraListExclusions
+	wipe(excluded)
+	for id in pairs(Nameplates.NameplateWhite) do excluded[id] = true end
+	for id in pairs(Nameplates.NameplateBlack) do excluded[id] = true end
+	Nameplates.auraListRevision = Nameplates.auraListRevision + 1
+	for frame, active in pairs(platesList) do
+		if active then Nameplates.UpdateAuras(frame) end
+	end
 end
 
 function Nameplates:OnLogin()
@@ -1125,6 +1150,9 @@ function Nameplates:OnLogin()
     Nameplates:RefreshByEvents()
     Nameplates:RefreshMajorSpells()
     Nameplates:RefreshFilters()
+    Core:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED", function()
+        if Config.DB.Nameplates.ColorByDot then C_Timer.After(0, RefreshDotColors) end
+    end)
 
     oUF:RegisterStyle("Nameplates", Nameplates.Create)
     oUF:SetActiveStyle("Nameplates")

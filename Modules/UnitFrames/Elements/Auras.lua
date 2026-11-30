@@ -1,6 +1,5 @@
 local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
-local oUF = ns.oUF
 local UF = Core:GetModule("UnitFrames")
 local Nameplates = Core:GetModule("Nameplates")
 
@@ -13,353 +12,315 @@ UF.AuraDirections = {
 	[4] = {name = L["LEFT_UP"], initialAnchor = "BOTTOMRIGHT", relAnchor = "TOPRIGHT", x = 0, y = 1, growthX = "LEFT", growthY = "UP"},
 }
 
-local auraUFs = {
-	["Player"] = "Player",
-	["Target"] = "Target",
-    ["ToT"] = "ToT",
-	["Pet"] = "Pet",
-	["Focus"] = "Focus",
+local plateDuration = C_StringUtil.CreateNumericRuleFormatter()
+plateDuration:SetBreakpoints({
+	{threshold = 0, format = "|cffff0000%.1f|r"},
+	{threshold = 3.001, format = "|cffffff00%.0f|r"},
+	{threshold = 10.001, format = "|cffcccc33%.0f|r"},
+	{threshold = 60, format = "%.0f"..DB.MyColor.."m|r", components = {{div = 60}}},
+	{threshold = 3600, format = "%.0f"..DB.MyColor.."h|r", components = {{div = 3600}}},
+	{threshold = 86400, format = "%.0f"..DB.MyColor.."d|r", components = {{div = 86400}}},
+})
+
+local function StyleButton(element, button, options)
+	local width, height = element.width, element.height
+	button:SetSize(width, height)
+	local inset = (1 - height / width) / 2
+	button.Icon:SetTexCoord(x1, x2, y1 + inset, y2 - inset)
+	button.Icon:SetDesaturated(options.foreignDebuff and element.desaturate or false)
+
+	local font = element.fontSize or width * .6
+	Core.SetFontSize(button.Count, font)
+	if button.Time then Core.SetFontSize(button.Time, font) end
+
+	button:ClearDispelTypeTextures()
+	button.dispel:Hide()
+	button.glow:Hide()
+	if options.harmful and element.colorDebuffs then
+		button:AddDispelTypeTexture(button.dispel, {
+			style = Enum.CustomAuraButtonDispelTypeTextureStyle.Border,
+			showWhenHarmful = true,
+			customDispelColorMap = element.__owner.colors.dispel,
+		})
+	elseif not options.harmful and element.glowMode ~= 3 then
+		local glow = {
+			style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
+			showWhenHelpful = true, showWithoutDispelType = true,
+			stealableFilter = Enum.CustomAuraButtonDispelTypeStealableFilter.Stealable,
+		}
+		-- The dedicated NPC magic group already enforces its dispel type.
+		if options.magicGroup and element.glowMode == 2 then glow.stealableFilter = nil end
+		button:AddDispelTypeTexture(button.glow, glow)
+	end
+end
+
+local function PostCreateButton(element, button, options)
+	Core.ReskinIcon(button.Icon, true)
+	local highlight = button:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetColorTexture(1, 1, 1, .25)
+	highlight:SetAllPoints()
+
+	button.dispel = button:CreateTexture(nil, "OVERLAY")
+	button.dispel:SetAllPoints()
+	button.glow = button:CreateTexture(nil, "OVERLAY")
+	button.glow:SetPoint("TOPLEFT", -3, 3)
+	button.glow:SetPoint("BOTTOMRIGHT", 3, -3)
+	button.glow:SetAtlas("bags-newitem")
+	button.Count:ClearAllPoints()
+	if button.Time then
+		button.Time:ClearAllPoints()
+		button.Time:SetPoint("LEFT", button, "TOPLEFT", -2, 0)
+		button.Count:SetPoint("RIGHT", button, "BOTTOMRIGHT", 5, 0)
+	else
+		button.Cooldown:SetReverse(true)
+		button.Count:SetPoint("BOTTOMRIGHT", 6, -3)
+	end
+	StyleButton(element, button, options)
+end
+
+local pendingStyles = {}
+local function Restyle(element)
+	if C_Secrets.ShouldAurasBeSecret() then
+		pendingStyles[element] = true
+		return
+	end
+	pendingStyles[element] = nil
+	for _, options in pairs(element.groups) do
+		local key = options.key
+		for i = 1, element:GetAuraGroupFrameCount(key) do
+			StyleButton(element, element:GetAuraGroupFrame(key, i), options)
+		end
+	end
+end
+
+local function ApplyPendingStyles()
+	for element in pairs(pendingStyles) do Restyle(element) end
+end
+Core:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED", function()
+	if next(pendingStyles) then C_Timer.After(0, ApplyPendingStyles) end
+end)
+
+local function CreateElement(frame, plate)
+	local element = frame:CreateAurasElement()
+	element.groups = {}
+	element.showCount = true
+	element.durationFormatter = plate and plateDuration
+	element.showDuration = plate
+	element.disableCooldown = plate
+	element.disableMouse = plate
+	element.PostCreateButton = PostCreateButton
+	element.spacing = plate and 5 or 3
+	element.sortMethod = AuraContainerSortMethod.AuraInstanceIDOnly
+	element:SetFrameLevel(frame:GetFrameLevel() + 2)
+	return element
+end
+
+local function SetStyle(element, width, height, fontSize, color, desaturate, glowMode)
+	if element.width == width and element.height == height and element.fontSize == fontSize
+		and element.colorDebuffs == color and element.desaturate == desaturate and element.glowMode == glowMode then return end
+	element.width, element.height, element.fontSize = width, height, fontSize
+	element.colorDebuffs, element.desaturate, element.glowMode = color, desaturate, glowMode
+	Restyle(element)
+end
+
+local order = {
+	buffs = 1, debuffs = 2, otherDebuffs = 3,
+	buffList = 1, steal = 2, magic = 2, buffOwn = 3, buffAll = 4,
+	debuffList = 5, debuffListOther = 6, debuffOwn = 7, debuffAll = 8,
 }
 
-function UF:ConfigureAuras(auras)
-	local value = auras.__value
-	auras.numBuffs = Config.DB["UFs"][value.."BuffType"] ~= 1 and Config.DB["UFs"][value.."NumBuff"] or 0
-	auras.numDebuffs = Config.DB["UFs"][value.."DebuffType"] ~= 1 and Config.DB["UFs"][value.."NumDebuff"] or 0
-	auras.iconsPerRow = Config.DB["UFs"][value.."AurasPerRow"]
-	auras.showDebuffType = Config.DB["UFs"]["DebuffColor"]
-	auras.desaturateDebuff = Config.DB["UFs"]["Desaturate"]
+local function SetGroup(element, name, harmful, count, filters, gap, foreign, magic)
+	local options = element.groups[name]
+	if count == 0 and not options then return end
+	local space = element.spacing
+	local layout = {
+		elementSpacing = space, lineSpacing = element.rowSpacing or space, groupLineSpacing = element.rowSpacing or space,
+		groupSpacing = gap and element.width + space or 0,
+		elementWidth = element.width, elementHeight = element.height, layoutIndex = order[name],
+	}
+	if not options then
+		options = {harmful = harmful, foreignDebuff = foreign, magicGroup = magic,
+			maxFrameCount = count, candidateFilters = filters, layout = layout}
+		options.key = element:AddGroup(harmful and "HARMFUL" or "HELPFUL", options)
+		element.groups[name] = options
+	elseif count == 0 then
+		element:SetAuraGroupEnabled(options.key, false)
+	else
+		element:SetAuraGroupLayout(options.key, layout)
+		element:SetAuraGroupMaxFrameCount(options.key, count)
+		element:SetAuraGroupCandidateFilters(options.key, filters or {})
+		element:SetAuraGroupEnabled(options.key, true)
+	end
 end
 
-function UF:UpdateAuraDirection(frame, auras)
-	local direction = Config.DB["UFs"][auras.__value.."AuraDirection"]
-	local yOffset = Config.DB["UFs"][auras.__value.."AuraOffset"]
-	local value = UF.AuraDirections[direction]
-	auras.initialAnchor = value.initialAnchor
-	auras["growth-x"] = value.growthX
-	auras["growth-y"] = value.growthY
-	auras:ClearAllPoints()
-	auras:SetPoint(value.initialAnchor, frame, value.relAnchor, value.x, value.y * yOffset)
+-- Restrict multiple native groups to one visible budget without inspecting assignments.
+local function GridColumns(count, fit)
+	local columns = math.max(1, math.min(count, fit))
+	while columns > 1 and count % columns ~= 0 do columns = columns - 1 end
+	return columns
 end
 
-local function AuraIconSize(width, iconsPerRow, spacing)
-	return (width - (iconsPerRow - 1) * spacing) / iconsPerRow
-end
-
-function UF:UpdateAuraContainer(frame, auras, maxAuras)
+local function ConfigureUnit(frame, element, kind)
+	local separate = kind ~= nil
+	local db = Config.DB.UFs
+	local style = separate and "Boss" or frame.mystyle
+	local direction = separate and (kind == "Buff" and UF.AuraDirections[2] or UF.AuraDirections[3])
+		or UF.AuraDirections[db[style.."AuraDirection"]]
+	local perRow = db[style..(kind or "Auras").."PerRow"]
 	local width = frame:GetWidth()
-	local iconsPerRow = auras.iconsPerRow
-	local maxLines = iconsPerRow and Core:Round(maxAuras/iconsPerRow) or 2
-	auras.size = iconsPerRow and AuraIconSize(width, iconsPerRow, auras.spacing) or auras.size
-	auras:SetWidth(width)
-	auras:SetHeight((auras.size + auras.spacing) * maxLines)
-
-	local fontSize = auras.fontSize or auras.size*.6
-	for i = 1, #auras do
-		local button = auras[i]
-		if button then
-			if button.timer then Core.SetFontSize(button.timer, fontSize) end
-			if button.count then Core.SetFontSize(button.count, fontSize) end
-		end
-	end
-end
-
-function UF.PreUpdateAura(element)
-	element.hasTheDot = nil
-end
-
-function UF.PostUpdateGapIcon(_, _, icon)
-	if icon.iconbg and icon.iconbg:IsShown() then
-		icon.iconbg:Hide()
-	end
-end
-
-function UF:UpdateIconTexCoord(width, height)
-	local ratio = height / width
-	local mult = (1 - ratio) / 2
-	self.icon:SetTexCoord(x1, x2, y1 + mult, y2 - mult)
-end
-
-function UF.PostCreateIcon(element, button)
-	local fontSize = element.fontSize or element.size*.6
-	local parentFrame = CreateFrame("Frame", nil, button)
-	parentFrame:SetAllPoints()
-	parentFrame:SetFrameLevel(button:GetFrameLevel() + 3)
-	button.count = Core.CreateFS(parentFrame, fontSize, "", false, "BOTTOMRIGHT", 6, -3)
-	button.cd:SetReverse(true)
-	local needShadow = true
-	if UF.IsPartyOrRaid(element.__owner) and not Config.DB["UFs"]["ShowCornerBuffs"] then
-		needShadow = false
-	end
-	button.iconbg = Core.ReskinIcon(button.icon, needShadow)
-
-	button.HL = button:CreateTexture(nil, "HIGHLIGHT")
-	button.HL:SetColorTexture(1, 1, 1, .25)
-	button.HL:SetAllPoints()
-
-	button.overlay:SetTexture(nil)
-	button.stealable:SetAtlas("bags-newitem")
-
-	if element.disableCooldown then
-		hooksecurefunc(button, "SetSize", UF.UpdateIconTexCoord)
-		button.timer = Core.CreateFS(button, fontSize, "")
-		button.timer:ClearAllPoints()
-		button.timer:SetPoint("LEFT", button, "TOPLEFT", -2, 0)
-		button.count:ClearAllPoints()
-		button.count:SetPoint("RIGHT", button, "BOTTOMRIGHT", 5, 0)
-	end
-end
-
-local filteredStyle = {
-	["Target"] = true,
-	["Nameplate"] = true,
-	["Boss"] = true,
-	["Arena"] = true,
-}
-
-local dispellType = {
-	["Magic"] = true,
-	[""] = true,
-}
-
-function UF.PostUpdateIcon(element, unit, button, _, _, duration, expiration, debuffType)
-	if duration then button.iconbg:Show() end
-
-	local style = element.__owner.mystyle
-	if style == "Nameplate" then
-		button:SetSize(element.size, element.size * Config.DB["Nameplates"]["SizeRatio"])
+	local size = math.max(1, (width - (perRow - 1) * element.spacing) / perRow)
+	local buffs = kind ~= "Debuff" and db[style.."BuffType"] ~= 1 and db[style.."NumBuff"] or 0
+	local debuffs = kind ~= "Buff" and db[style.."DebuffType"] ~= 1 and db[style.."NumDebuff"] or 0
+	element:SetSize(math.max(1, width), math.max(1, math.ceil((buffs + debuffs + 1) / perRow) * (size + element.spacing)))
+	element:ClearAllPoints()
+	if kind == "Debuff" then
+		local viewport = element.viewport
+		local columns = GridColumns(debuffs, perRow)
+		local rows = math.max(1, math.ceil(debuffs / columns))
+		viewport:SetSize(columns * (size + element.spacing) - element.spacing + 2, rows * (size + element.spacing) - element.spacing + 2)
+		viewport:SetPoint("TOPRIGHT", frame, "TOPLEFT", -4, 1)
+		element:SetPoint("TOPRIGHT", viewport, -1, -1)
+		width = columns * (size + element.spacing) - element.spacing
 	else
-		button:SetSize(element.size, element.size)
+		element:SetPoint(direction.initialAnchor, frame, direction.relAnchor, 0, direction.y * (separate and 5 or db[style.."AuraOffset"]))
 	end
-
-	if element.desaturateDebuff and button.isDebuff and filteredStyle[style] and not button.isPlayer then
-		button.icon:SetDesaturated(true)
+	element:SetFlowLayoutAnchorPoint(direction.initialAnchor)
+	element:SetFlowLayoutGrowthDirection(direction.growthX == "LEFT" and -1 or 1, direction.y)
+	element:SetFlowLayoutMaximumLineSize(math.max(1, width) + .001)
+	local desaturate = db.Desaturate
+	if separate then desaturate = db.DebuffsDesaturate end
+	SetStyle(element, size, size, nil, db.DebuffColor, desaturate, 1)
+	SetGroup(element, "buffs", false, buffs, db[style.."BuffType"] == 3 and {isStealable = true} or nil)
+	local playerOnly = db[style.."DebuffType"] == 3
+	if kind == "Debuff" then
+		SetGroup(element, "debuffs", true, debuffs, {isFromPlayerOrPlayerPet = true})
+		SetGroup(element, "otherDebuffs", true, playerOnly and 0 or debuffs, {isFromPlayerOrPlayerPet = false}, false, true)
 	else
-		button.icon:SetDesaturated(false)
-	end
-
-	if element.showDebuffType and button.isDebuff then
-		local color = oUF.colors.dispel[debuffType] or oUF.colors.dispel.none
-		button.iconbg:SetBackdropBorderColor(color:GetRGB())
-	else
-		button.iconbg:SetBackdropBorderColor(0, 0, 0)
-	end
-
-	if element.alwaysShowStealable and dispellType[debuffType] and not UnitIsPlayer(unit) and (not button.isDebuff) then
-		button.stealable:Show()
-	end
-
-	if element.disableCooldown then
-		if duration and duration > 0 then
-			button.expiration = expiration
-			button:SetScript("OnUpdate", Core.CooldownOnUpdate)
-			button.timer:Show()
-		else
-			button:SetScript("OnUpdate", nil)
-			button.timer:Hide()
-		end
+		SetGroup(element, "debuffs", true, debuffs, playerOnly and {isFromPlayerOrPlayerPet = true} or nil, not separate)
 	end
 end
 
-local IsCasterPlayer = {
-	["player"] = true,
-	["pet"] = true,
-	["vehicle"] = true,
-}
+local function ConfigurePlate(frame)
+	local element, db = frame.Auras, Config.DB.Nameplates
+	local size, height = db.AuraSize, db.AuraSize * db.SizeRatio
+	local count, space = db.MaxAuras, element.spacing
+	local plateWidth = frame:GetWidth()
+	if element.plateWidth == plateWidth and element.width == size and element.height == height
+		and element.fontSize == db.FontSize and element.colorDebuffs == db.DebuffColor
+		and element.desaturate == db.Desaturate and element.glowMode == db.DispellMode
+		and element.limit == count and element.plateType == frame.plateType and element.isPlayer == frame.isPlayer
+		and element.filterMode == db.AuraFilter and element.revision == Nameplates.auraListRevision then return end
+	element.plateWidth, element.plateType, element.isPlayer = plateWidth, frame.plateType, frame.isPlayer
+	element.limit, element.filterMode, element.revision = count, db.AuraFilter, Nameplates.auraListRevision
+	-- Native limits are per group. Clip the combined flow to exactly count cells.
+	local columns = GridColumns(count, math.floor((plateWidth + space) / (size + space)))
+	local width = columns * (size + space) - space
+	local rows = math.ceil(count / columns)
+	local padding = math.max(6, math.ceil(db.FontSize / 2) + 2)
+	element.rowSpacing = math.max(size - height + space, 2 * padding + 1)
+	element.viewport:SetSize(width + 2 * padding, rows * height + (rows - 1) * element.rowSpacing + 2 * padding)
+	element.viewport:SetPoint("BOTTOMLEFT", frame.nameText, "TOPLEFT", -padding, 5 - padding)
+	element:SetPoint("BOTTOMLEFT", element.viewport, padding, padding)
+	element:SetFlowLayoutMaximumLineSize(width + .001)
+	SetStyle(element, size, height, db.FontSize, db.DebuffColor, db.Desaturate, db.DispellMode)
 
-function UF.CustomFilter(element, unit, button, name, _, _, debuffType, _, _, caster, isStealable, _, spellID, _, _, _, nameplateShowAll)
-	local style = element.__owner.mystyle
-
-	if style == "Nameplate" or style == "Boss" or style == "Arena" then
-		if Config.DB["Nameplates"]["ColorByDot"] and IsCasterPlayer[caster] and Config.DB["Nameplates"]["DotSpells"][spellID] then
-			element.hasTheDot = true
+	local white, black = Nameplates.NameplateWhite, Nameplates.NameplateBlack
+	local nameOnly = frame.plateType == "NameOnly"
+	local player = not nameOnly and db.AuraFilter ~= 1
+	local showAll = not nameOnly and db.AuraFilter == 3
+	local special = not nameOnly and not frame.isPlayer and db.DispellMode ~= 3
+	local excluded = Nameplates.auraListExclusions
+	local magic = {Magic = true, [""] = true}
+	for _, filter in ipairs({"buff", "debuff"}) do
+		local harmful = filter == "debuff"
+		local listed = {includeSpellIDs = white}
+		if not nameOnly then listed.excludeSpellIDs = black end
+		local owned = {excludeSpellIDs = excluded, isFromPlayerOrPlayerPet = true}
+		local flagged = {excludeSpellIDs = excluded, isFromPlayerOrPlayerPet = false, nameplateShowAll = true}
+		-- Keep the native groups disjoint even when a listed buff is also stealable.
+		if special and not harmful then
+			for _, rule in ipairs({listed, owned, flagged}) do
+				if db.DispellMode == 1 then rule.isStealable = false else rule.excludeDispelTypes = magic end
+			end
 		end
-
-		if element.__owner.plateType == "NameOnly" then
-			return Nameplates.NameplateWhite[spellID]
-		elseif Nameplates.NameplateBlack[spellID] then
-			return false
-		elseif (element.showStealableBuffs and isStealable or element.alwaysShowStealable and dispellType[debuffType]) and not UnitIsPlayer(unit) and (not button.isDebuff) then
-			return true
-		elseif Nameplates.NameplateWhite[spellID] then
-			return true
-		else
-			local auraFilter = Config.DB["Nameplates"]["AuraFilter"]
-			return (auraFilter == 3 and nameplateShowAll) or (auraFilter ~= 1 and IsCasterPlayer[caster])
+		local listCount = next(white) and count or 0
+		if harmful then
+			listed.isFromPlayerOrPlayerPet = true
+			SetGroup(element, "debuffListOther", true, listCount, {
+				includeSpellIDs = white, excludeSpellIDs = listed.excludeSpellIDs, isFromPlayerOrPlayerPet = false,
+			}, false, true)
 		end
-	else
-		return (element.onlyShowPlayer and button.isPlayer) or (not element.onlyShowPlayer and name)
+		SetGroup(element, filter.."List", harmful, listCount, listed)
+		SetGroup(element, filter.."Own", harmful, player and count or 0, owned)
+		SetGroup(element, filter.."All", harmful, showAll and count or 0, flagged, false, harmful)
 	end
-end
-
-function UF.UnitCustomFilter(element, _, button, name, _, _, _, _, _, _, isStealable)
-	local value = element.__value
-	if button.isDebuff then
-		if Config.DB["UFs"][value.."DebuffType"] == 2 then
-			return name
-		elseif Config.DB["UFs"][value.."DebuffType"] == 3 then
-			return button.isPlayer
-		end
-	else
-		if Config.DB["UFs"][value.."BuffType"] == 2 then
-			return name
-		elseif Config.DB["UFs"][value.."BuffType"] == 3 then
-			return isStealable
-		end
-	end
+	SetGroup(element, "steal", false, special and db.DispellMode == 1 and count or 0,
+		{excludeSpellIDs = black, isStealable = true})
+	SetGroup(element, "magic", false, special and db.DispellMode == 2 and count or 0,
+		{excludeSpellIDs = black, includeDispelTypes = magic}, false, false, true)
 end
 
 function UF:CreateAuras(frame)
-	local mystyle = frame.mystyle
-
-    local auras = CreateFrame("Frame", nil, frame)
-	auras:SetFrameLevel(frame:GetFrameLevel() + 2)
-	auras.gap = true
-	auras.initialAnchor = "TOPLEFT"
-	auras["growth-y"] = "DOWN"
-	auras.spacing = 3
-	auras.tooltipAnchor = "ANCHOR_BOTTOMLEFT"
-
-	if auraUFs[mystyle] then
-		auras.__value = auraUFs[mystyle]
-		UF:ConfigureAuras(auras)
-		UF:UpdateAuraDirection(frame, auras)
-		auras.CustomFilter = UF.UnitCustomFilter
-	elseif mystyle == "Nameplate" then
-		auras.initialAnchor = "BOTTOMLEFT"
-		auras["growth-y"] = "UP"
-		auras:SetPoint("BOTTOMLEFT", frame.nameText, "TOPLEFT", 0, 5)
-		auras.numTotal = Config.DB["Nameplates"]["MaxAuras"]
-		auras.size = Config.DB["Nameplates"]["AuraSize"]
-		auras.fontSize = Config.DB["Nameplates"]["FontSize"]
-		auras.showDebuffType = Config.DB["Nameplates"]["DebuffColor"]
-		auras.desaturateDebuff = Config.DB["Nameplates"]["Desaturate"]
-		auras.gap = false
-		auras.disableMouse = true
-		auras.disableCooldown = true
-		auras.spacing = 5
-		auras.CustomFilter = UF.CustomFilter
+	local plate = frame.mystyle == "Nameplate"
+	local element = CreateElement(frame, plate)
+	frame.Auras = element
+	if plate then
+		local viewport = CreateFrame("Frame", nil, frame)
+		viewport:SetSize(1, 1)
+		viewport:SetClipsChildren(true)
+		element.viewport = viewport
+		element:SetParent(viewport)
+		element:SetSize(Config.DB.Nameplates.AuraSize, Config.DB.Nameplates.AuraSize * Config.DB.Nameplates.SizeRatio)
+		element:SetFlowLayoutAnchorPoint("BOTTOMLEFT")
+		element:SetFlowLayoutGrowthDirection(1, 1)
+		if Config.DB.Nameplates.PlateAuras then ConfigurePlate(frame) end
+	else
+		ConfigureUnit(frame, element)
 	end
-
-	UF:UpdateAuraContainer(frame, auras, auras.numTotal or auras.numBuffs + auras.numDebuffs)
-	auras.showStealableBuffs = true
-	auras.PostCreateIcon = UF.PostCreateIcon
-	auras.PostUpdateIcon = UF.PostUpdateIcon
-	auras.PostUpdateGapIcon = UF.PostUpdateGapIcon
-	auras.PreUpdate = UF.PreUpdateAura
-
-	frame.Auras = auras
-end
-
-function UF:ConfigureBuffAndDebuff(element, isDebuff)
-	local value = element.__value
-	local vType = isDebuff and "Debuff" or "Buff"
-	element.num = Config.DB["UFs"][value..vType.."Type"] ~= 1 and Config.DB["UFs"][value.."Num"..vType] or 0
-	element.iconsPerRow = Config.DB["UFs"][value..vType.."PerRow"]
-	element.showDebuffType = Config.DB["UFs"]["DebuffColor"]
-	element.desaturateDebuff = Config.DB["UFs"]["DebuffsDesaturate"]
 end
 
 function UF:CreateBuffs(frame)
-	local buffs = CreateFrame("Frame", nil, frame)
-	buffs:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, 5)
-	buffs.initialAnchor = "BOTTOMLEFT"
-	buffs["growth-x"] = "RIGHT"
-	buffs["growth-y"] = "UP"
-	buffs.spacing = 3
-	buffs.tooltipAnchor = "ANCHOR_BOTTOMLEFT"
-
-	buffs.__value = "Boss"
-	UF:ConfigureBuffAndDebuff(buffs)
-	buffs.CustomFilter = UF.UnitCustomFilter
-
-	UF:UpdateAuraContainer(frame, buffs, buffs.num)
-	buffs.showStealableBuffs = true
-	buffs.PostCreateIcon = UF.PostCreateIcon
-	buffs.PostUpdateIcon = UF.PostUpdateIcon
-
-	frame.Buffs = buffs
+	frame.Buffs = CreateElement(frame)
+	ConfigureUnit(frame, frame.Buffs, "Buff")
 end
 
 function UF:CreateDebuffs(frame)
-	local debuffs = CreateFrame("Frame", nil, frame)
-	debuffs.spacing = 3
-	debuffs.initialAnchor = "TOPRIGHT"
-	debuffs["growth-x"] = "LEFT"
-	debuffs["growth-y"] = "DOWN"
-	debuffs.tooltipAnchor = "ANCHOR_BOTTOMLEFT"
-	debuffs.showDebuffType = true
-	debuffs:SetPoint("TOPRIGHT", frame, "TOPLEFT", -5, 0)
-	debuffs.__value = "Boss"
-	UF:ConfigureBuffAndDebuff(debuffs, true)
-	debuffs.CustomFilter = UF.UnitCustomFilter
-
-	UF:UpdateAuraContainer(frame, debuffs, debuffs.num)
-	debuffs.PostCreateIcon = UF.PostCreateIcon
-	debuffs.PostUpdateIcon = UF.PostUpdateIcon
-
-	frame.Debuffs = debuffs
+	frame.Debuffs = CreateElement(frame)
+	local viewport = CreateFrame("Frame", nil, frame)
+	viewport:SetClipsChildren(true)
+	frame.Debuffs.viewport = viewport
+	frame.Debuffs:SetParent(viewport)
+	ConfigureUnit(frame, frame.Debuffs, "Debuff")
 end
 
 function UF:ToggleUFAuras(frame, enable)
 	if not frame then return end
-	if enable then
-		if not frame:IsElementEnabled("Auras") then
-			frame:EnableElement("Auras")
+	if enable and not frame:IsElementEnabled("Auras") then
+		frame:EnableElement("Auras")
+		for _, element in pairs({frame.Auras, frame.Buffs, frame.Debuffs}) do
+			element:SetUnit(frame.__unit)
+			element:ForceUpdate()
 		end
-	else
-		if frame:IsElementEnabled("Auras") then
-			frame:DisableElement("Auras")
-			frame.Auras:ForceUpdate()
-		end
+	elseif not enable and frame:IsElementEnabled("Auras") then
+		frame:DisableElement("Auras")
 	end
 end
 
 function UF:ToggleAllAuras()
-	local enable = Config.DB["UFs"]["ShowAuras"]
-	UF:ToggleUFAuras(_G.oUF_Player, enable)
-	UF:ToggleUFAuras(_G.oUF_Target, enable)
-	UF:ToggleUFAuras(_G.oUF_Focus, enable)
-	UF:ToggleUFAuras(_G.oUF_ToT, enable)
-end
-
-function UF:RefreshUFAuras(frame)
-	if not frame then return end
-	local element = frame.Auras
-	if not element then return end
-
-	UF:ConfigureAuras(element)
-	UF:UpdateAuraContainer(frame, element, element.numBuffs + element.numDebuffs)
-	UF:UpdateAuraDirection(frame, element)
-	element:ForceUpdate()
-end
-
-function UF:RefreshBuffAndDebuff(frame)
-	if not frame then return end
-
-	local buffs = frame.Buffs
-	if buffs then
-		UF:ConfigureBuffAndDebuff(buffs)
-		UF:UpdateAuraContainer(frame, buffs, buffs.num)
-		buffs:ForceUpdate()
-	end
-
-	local debuffs = frame.Debuffs
-	if debuffs then
-		UF:ConfigureBuffAndDebuff(debuffs, true)
-		UF:UpdateAuraContainer(frame, debuffs, debuffs.num)
-		debuffs:ForceUpdate()
+	for _, frame in ipairs(ns.oUF.objects) do
+		if frame.Auras and frame.mystyle ~= "Nameplate" then UF:ToggleUFAuras(frame, Config.DB.UFs.ShowAuras) end
 	end
 end
 
 function UF:UpdateUFAuras()
-	UF:RefreshUFAuras(_G.oUF_Player)
-	UF:RefreshUFAuras(_G.oUF_Target)
-	UF:RefreshUFAuras(_G.oUF_Focus)
-	UF:RefreshUFAuras(_G.oUF_ToT)
-	UF:RefreshUFAuras(_G.oUF_Pet)
-
-	for i = 1, 5 do
-		UF:RefreshBuffAndDebuff(_G["oUF_Boss"..i])
-		UF:RefreshBuffAndDebuff(_G["oUF_Arena"..i])
+	for _, frame in ipairs(ns.oUF.objects) do
+		if frame.Auras and frame.mystyle ~= "Nameplate" then ConfigureUnit(frame, frame.Auras) end
+		if frame.Buffs then ConfigureUnit(frame, frame.Buffs, "Buff") end
+		if frame.Debuffs then ConfigureUnit(frame, frame.Debuffs, "Debuff") end
 	end
+end
+
+function UF:RefreshPlateAuras(frame)
+	if Config.DB.Nameplates.PlateAuras then ConfigurePlate(frame) end
+	UF:ToggleUFAuras(frame, Config.DB.Nameplates.PlateAuras)
 end

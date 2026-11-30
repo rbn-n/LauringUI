@@ -28,6 +28,19 @@ The Health element displays the player's incoming heals in green followed by oth
 
 LauringUI now uses only the heals reported by the Forever client. Removing LibHealComm-4.0 and its bundled ChatThrottleLib ends LauringUI's LHC40 broadcasts. Other addons relying on those messages need their own provider. HoT ticks and delayed heals appear only when the client includes them in its predictions.
 
+## Standard auras on Forever
+
+Unit frames and nameplates use pinned oUF's native aura groups. Boss and arena keep separate buff and debuff anchors. The native buttons own their icon, tooltip, cooldown, remaining-duration text and application count. Blizzard clears the aura assignment on release. Nameplates retain mouse passthrough and the rectangular icon ratio. The saved lists and display settings keep their existing keys.
+
+| Filter or setting | Build 71139 behavior |
+| --- | --- |
+| All, player-owned, stealable, dispel type, nameplate-show-all | Blizzard evaluates these predicates inside the container. NPC dispel inclusion is additional to the selected plate mode. Name-only plates use the whitelist alone. |
+| Spell whitelist and blacklist | The client permits identity matching for helpful auras on assistable units, helpful auras on player-controlled or group units, harmful auras on non-assistable units, and spells flagged never secret. Elsewhere it rejects whitelist candidates and ignores spell exclusions. A blacklisted ID takes precedence on ordinary plates wherever ID matching is allowed. |
+| Color by DoT | Health coloring uses readable player-owned harmful spell IDs. During aura restrictions the plate returns to its normal health color. |
+| Desaturation | Ownership-specific harmful groups on plates, bosses and arenas can desaturate foreign debuffs. A combined target group displaying all debuffs uses full color to retain its shared debuff limit and flow after the buffs. |
+| Ordering and wrapping | Native groups follow filter priority, then aura instance ID. Groups can change the ordering seen with the former index scan. Nameplates and separate boss/arena debuffs use a rectangular grid with exactly the configured icon budget. When that budget does not divide evenly into the available columns, rows can wrap earlier. The plate grid leaves room for timers and counts. |
+| Styling changes during restrictions | Native groups continue updating. Edits to existing pooled buttons apply after the aura restriction ends. Blizzard supplies the dispel-border artwork and drives countdown timing. |
+
 ## Remaining integration work
 
-Migrate auras and cast timing. Replace the plate combat-log interrupt subscription with the unit cast callback. The layout still assigns the legacy raid-aura fields. Their archived handler is unloaded pending migration.
+Migrate custom raid auras, corner indicators, raid debuffs, dispel highlighting, and cast timing. Replace the plate combat-log interrupt subscription with the unit cast callback. The layout still assigns the legacy raid-aura fields. Their archived handler is unloaded pending migration.
