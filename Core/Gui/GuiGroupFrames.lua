@@ -2,7 +2,7 @@ local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
 local G = Core:GetModule("GUI")
 
-local GetSpellInfo = GetSpellInfo
+local GetSpellName, GetSpellTexture = C_Spell.GetSpellName, C_Spell.GetSpellTexture
 
 local function UpdateAllHeaders()
 	Core:GetModule("UnitFrames"):UpdateAllHeaders()
@@ -164,7 +164,7 @@ local function SetupBlizzardDebuffs(parent)
 	local barList = {}
 
 	local function createBar(barParent, spellID, isNew)
-		local name, _, texture = GetSpellInfo(spellID)
+		local name, texture = GetSpellName(spellID), GetSpellTexture(spellID)
 		local bar = CreateFrame("Frame", nil, barParent, "BackdropTemplate")
 		bar:SetSize(220, 30)
 		Core.CreateBD(bar, .25)
@@ -199,7 +199,7 @@ local function SetupBlizzardDebuffs(parent)
 
 	local function addClick(clickParent)
 		local spellID = tonumber(clickParent.box:GetText())
-		if not spellID or not GetSpellInfo(spellID) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Incorrect SpellID"]) return end
+		if not spellID or not GetSpellName(spellID) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Incorrect SpellID"]) return end
 		if isAuraExisted(spellID) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Existing ID"]) return end
 
 		LauringUIAccountDB["RaidDebuffsBlack"][spellID] = true
@@ -245,6 +245,7 @@ local function SetupCornerBuffs(parent)
 	local panel = G:CreateExtraGUI(parent, guiName, L["BuffIndicator"].."*")
 	panel:SetScript("OnHide", UpdateCornerSpells)
 
+	local UF = Core:GetModule("UnitFrames")
 	local barList = {}
 
 	local decodeAnchor = {
@@ -254,7 +255,7 @@ local function SetupCornerBuffs(parent)
 	local anchors = {"TR", "BR"}
 
 	local function createBar(parent, spellID, anchor, showAll)
-		local name, _, texture = GetSpellInfo(spellID)
+		local name, texture = GetSpellName(spellID), GetSpellTexture(spellID)
 		local bar = CreateFrame("Frame", nil, parent, "BackdropTemplate")
 		bar:SetSize(220, 30)
 		Core.CreateBD(bar, .25)
@@ -264,7 +265,7 @@ local function SetupCornerBuffs(parent)
 		Core.AddTooltip(icon, "ANCHOR_RIGHT", spellID)
 		close:SetScript("OnClick", function()
 			bar:Hide()
-			local value = Config.CornerBuffs[DB.MyClass][spellID]
+			local value = Config.GetDefaultCornerBuff(DB.MyClass, spellID)
 			if value then
 				LauringUIAccountDB["CornerSpells"][DB.MyClass][spellID] = {}
 			else
@@ -285,11 +286,11 @@ local function SetupCornerBuffs(parent)
 
 	local function addClick(clickParent)
 		local spellID = tonumber(clickParent.box:GetText())
-		if not spellID or not GetSpellInfo(spellID) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Incorrect SpellID"]) return end
+		if not spellID or not GetSpellName(spellID) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Incorrect SpellID"]) return end
 		local anchor = clickParent.dd.Text:GetText()
 		local showAll = clickParent.showAll:GetChecked() or nil
 		local modValue = LauringUIAccountDB["CornerSpells"][DB.MyClass][spellID]
-		if (modValue and next(modValue)) or (Config.CornerBuffs[DB.MyClass][spellID] and not modValue) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Existing ID"]) return end
+		if (modValue and next(modValue)) or (UF.CornerSpells[spellID] and not modValue) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Existing ID"]) return end
 		anchor = decodeAnchor[anchor]
 		LauringUIAccountDB["CornerSpells"][DB.MyClass][spellID] = {anchor, showAll}
 		createBar(clickParent.child, spellID, anchor, showAll)
@@ -343,16 +344,8 @@ local function SetupCornerBuffs(parent)
 	Core.AddTooltip(showAll, "ANCHOR_TOPRIGHT", L["ShowAllTip"], "info", true)
 	scroll.showAll = showAll
 
-	local UF = Core:GetModule("UnitFrames")
 	for spellID, value in pairs(UF.CornerSpells) do
 		createBar(scroll.child, spellID, value[1], value[2])
-	end
-end
-
-local function AddNewDungeon(dungeons, dungeonID)
-	local name = EJ_GetInstanceInfo(dungeonID)
-	if name then
-		tinsert(dungeons, name)
 	end
 end
 
@@ -396,25 +389,24 @@ local function SetupRaidDebuffs(parent)
 		end)
 	end
 
-	local dungeons = {}
-
-	for id = 63, 71 do
-		AddNewDungeon(dungeons, id)
+	local dungeons, raids = {}, {}
+	local raidNames = {}
+	for _, mapID in ipairs({564, 565, 534, 532, 544, 548, 580, 550, 568}) do
+		raidNames[GetRealZoneText(mapID)] = true
 	end
-	AddNewDungeon(dungeons, 76)   -- Zul'Gurub
-	AddNewDungeon(dungeons, 77)   -- Zul'Aman
-	AddNewDungeon(dungeons, 184)  -- End Time
-	AddNewDungeon(dungeons, 185)  -- Well of Eternity
-	AddNewDungeon(dungeons, 186)  -- Hour of Twilight
-
-	local raids = {
-		[1] = EJ_GetInstanceInfo(75),
-		[2] = EJ_GetInstanceInfo(72),
-		[3] = EJ_GetInstanceInfo(74),
-		[4] = EJ_GetInstanceInfo(73),
-		[5] = EJ_GetInstanceInfo(78),
-		[6] = EJ_GetInstanceInfo(187),
-	}
+	local names = {}
+	for name in pairs(Config.RaidDebuffs) do names[name] = true end
+	for name in pairs(LauringUIAccountDB.RaidDebuffs) do names[name] = true end
+	local currentName, currentType = GetInstanceInfo()
+	if currentType == "raid" or currentType == "party" then
+		names[currentName] = true
+		raidNames[currentName] = currentType == "raid"
+	end
+	for name in pairs(names) do
+		if name ~= 0 then tinsert(raidNames[name] and raids or dungeons, name) end
+	end
+	table.sort(dungeons)
+	table.sort(raids)
 
 	options[1] = G:CreateDropdown(frame, DUNGEONS.."*", 120, -30, dungeons, L["Dungeons Intro"], 130, 30)
 	options[1]:Hide()
@@ -432,7 +424,7 @@ local function SetupRaidDebuffs(parent)
 	end
 
 	local function isAuraExisted(instName, spellID)
-		local localPrio = Config.RaidDebuffs[instName][spellID]
+		local localPrio = Config.RaidDebuffs[instName] and Config.RaidDebuffs[instName][spellID]
 		local savedPrio = LauringUIAccountDB["RaidDebuffs"][instName] and LauringUIAccountDB["RaidDebuffs"][instName][spellID]
 		if (localPrio and savedPrio and savedPrio == 0) or (not localPrio and not savedPrio) then
 			return false
@@ -442,9 +434,10 @@ local function SetupRaidDebuffs(parent)
 
 	local function addClick(clickOptions)
 		local dungeonName, raidName, spellID, priority = clickOptions[1].Text:GetText(), clickOptions[2].Text:GetText(), tonumber(clickOptions[3]:GetText()), tonumber(clickOptions[4]:GetText())
-		local instName = dungeonName or raidName or (iType.Text:GetText() == OTHER and 0)
+		local kind = iType.Text:GetText()
+		local instName = kind == OTHER and 0 or (kind == RAID and raidName or dungeonName)
 		if not instName or not spellID then UIErrorsFrame:AddMessage(DB.InfoColor..L["Incomplete Input"]) return end
-		if spellID and not GetSpellInfo(spellID) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Incorrect SpellID"]) return end
+		if spellID and not GetSpellName(spellID) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Incorrect SpellID"]) return end
 		if isAuraExisted(instName, spellID) then UIErrorsFrame:AddMessage(DB.InfoColor..L["Existing ID"]) return end
 
 		priority = analyzePrio(priority)
@@ -494,7 +487,7 @@ local function SetupRaidDebuffs(parent)
 
 		close:SetScript("OnClick", function()
 			bar:Hide()
-			if Config.RaidDebuffs[bar.instName][bar.spellID] then
+			if Config.RaidDebuffs[bar.instName] and Config.RaidDebuffs[bar.instName][bar.spellID] then
 				if not LauringUIAccountDB["RaidDebuffs"][bar.instName] then LauringUIAccountDB["RaidDebuffs"][bar.instName] = {} end
 				LauringUIAccountDB["RaidDebuffs"][bar.instName][bar.spellID] = 0
 			else
@@ -530,7 +523,7 @@ local function SetupRaidDebuffs(parent)
 	end
 
 	local function applyData(index, instName, spellID, priority)
-		local name, _, texture = GetSpellInfo(spellID)
+		local name, texture = GetSpellName(spellID), GetSpellTexture(spellID)
 		if not bars[index] then
 			bars[index] = createBar(index, texture)
 		end
@@ -617,7 +610,7 @@ local function SetupBlizzardDebuffsFunc()
 end
 
 local function UpdateRaidAurasOptions()
-	Core:GetModule("UnitFrames"):RaidAuras_UpdateOptions()
+	Core:GetModule("UnitFrames"):RefreshRaidIndicators()
 end
 
 local function SetupCornerBuffsFunc()

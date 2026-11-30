@@ -3,7 +3,7 @@ local Core, Config, L, DB = unpack(ns)
 local module = Core:RegisterModule("AurasTable")
 
 local pairs, next = pairs, next
-local GetSpellInfo = GetSpellInfo
+local GetSpellName = C_Spell.GetSpellName
 
 local RaidDebuffs = {}
 function module:RegisterDebuff(_, instID, _, spellID, level)
@@ -22,7 +22,7 @@ local function CheckCornerSpells()
 	if not data then return end
 
 	for spellID, value in pairs(LauringUIAccountDB["CornerSpells"][DB.MyClass]) do
-		if not next(value) and Config.CornerBuffs[DB.MyClass][spellID] == nil then
+		if not next(value) and not Config.GetDefaultCornerBuff(DB.MyClass, spellID) then
 			LauringUIAccountDB["CornerSpells"][DB.MyClass][spellID] = nil
 		end
 	end
@@ -30,7 +30,7 @@ end
 
 local function CheckMajorSpells()
 	for spellID in pairs(Config.Nameplates.MajorSpells) do
-		local name = GetSpellInfo(spellID)
+		local name = GetSpellName(spellID)
 		if name then
 			if LauringUIAccountDB["MajorSpells"][spellID] then
 				LauringUIAccountDB["MajorSpells"][spellID] = nil
@@ -47,7 +47,7 @@ end
 
 local function CheckNameplateFilter(list, key)
 	for spellID in pairs(list) do
-		local name = GetSpellInfo(spellID)
+		local name = GetSpellName(spellID)
 		if name then
 			if LauringUIAccountDB[key][spellID] then
 				LauringUIAccountDB[key][spellID] = nil

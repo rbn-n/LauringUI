@@ -20,7 +20,7 @@ local function CreatePlayer(frame)
 	UF:CreateAdditionalPower(frame)
 	UF:CreateClassPower(frame)
 	UF:CreateAuras(frame)
-	UF:CreateDebuffHighlight(frame, true)
+	UF:CreateDebuffHighlight(frame)
 	UF:CreateEclipseBar(frame)
     UF:ReskinMirrorBars()
 end
@@ -140,7 +140,7 @@ local function CreateGroup(frame)
     UF:CreateDebuffHighlight(frame)
 	UF:CreateHealPrediction(frame)
 	UF:CreateThreatBorder(frame)
-    UF:CreateRaidAuras(frame)
+    UF:CreateRaidIndicators(frame)
 end
 
 local function CreateParty(frame)

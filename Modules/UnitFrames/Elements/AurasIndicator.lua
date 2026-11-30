@@ -1,193 +1,53 @@
 local _, ns = ...
-local Core, Config, L, DB = unpack(ns)
-local oUF = ns.oUF
+local Core, Config = unpack(ns)
 local UF = Core:GetModule("UnitFrames")
 
 UF.DebuffList = {}
+local priorities = {}
 
-local instanceName = nil
-
-local function CheckInstance()
-	instanceName = IsInInstance() and GetInstanceInfo()
-end
-
-function UF.SortAuraTable(a, b)
-	if a and b then
-		return a.priority == b.priority and a.expiration > b.expiration or a.priority > b.priority
+local function SelectInstance()
+	local name = IsInInstance() and GetInstanceInfo()
+	local spells = UF.DebuffList[name] or UF.DebuffList[0]
+	wipe(priorities)
+	for id, priority in pairs(spells or {}) do
+		if not priorities[priority] then priorities[priority] = {} end
+		priorities[priority][id] = true
 	end
+	UF:RefreshRaidIndicators()
 end
 
 function UF:UpdateRaidDebuffs()
 	wipe(UF.DebuffList)
-	for instName, value in pairs(Config.RaidDebuffs) do
-		for spell, priority in pairs(value) do
-			if not (LauringUIAccountDB["RaidDebuffs"][instName] and LauringUIAccountDB["RaidDebuffs"][instName][spell]) then
-				if not UF.DebuffList[instName] then UF.DebuffList[instName] = {} end
-				UF.DebuffList[instName][spell] = priority
-			end
+	local overrides = LauringUIAccountDB.RaidDebuffs
+	for name, defaults in pairs(Config.RaidDebuffs) do
+		local spells = {}
+		for id, priority in pairs(defaults) do
+			if not overrides[name] or overrides[name][id] == nil then spells[id] = priority end
 		end
+		UF.DebuffList[name] = spells
 	end
-	for instName, value in pairs(LauringUIAccountDB["RaidDebuffs"]) do
-		for spell, priority in pairs(value) do
+	for name, entries in pairs(overrides) do
+		for id, priority in pairs(entries) do
 			if priority > 0 then
-				if not UF.DebuffList[instName] then UF.DebuffList[instName] = {} end
-				UF.DebuffList[instName][spell] = priority
+				if not UF.DebuffList[name] then UF.DebuffList[name] = {} end
+				UF.DebuffList[name][id] = priority
 			end
 		end
 	end
+	SelectInstance()
 end
 
-function UF:AurasIndicator_HideButtons()
-	local auras = self.AurasIndicator
-	if auras then
-		auras.buttons[1]:Hide()
-		auras.buttons[2]:Hide()
+function UF:ConfigureEncounterRow(row)
+	local db = Config.DB.UFs
+	UF:SizeRaidAuraRow(row, db.CustomInstanceAuraSize, 2, 1, 4, db.CustomInstanceAuraClickThrough)
+	for priority = 6, 1, -1 do
+		local ids = priorities[priority]
+		UF:SetRaidAuraGroup(row, 7 - priority, "HARMFUL", {includeSpellIDs = ids},
+			db.ShowCustomInstanceAuras and ids and 2 or 0, 4, priority == 6)
 	end
-end
-
-function UF:AurasIndicator_UpdateButton(button, aura)
-	local icon, count, duration, expiration = aura.texture, aura.count, aura.duration, aura.expiration
-	button.unit, button.index, button.filter = aura.unit, aura.index, aura.filter
-
-	if button.Icon then
-		button.Icon:SetTexture(icon)
-	end
-	if button.count then
-		button.count:SetText(count > 1 and count or "")
-	end
-	if button.timer then
-		button.duration = duration
-		if duration and duration > 0 then
-			button.expiration = expiration
-			button:SetScript("OnUpdate", Core.CooldownOnUpdate)
-			button.timer:Show()
-		else
-			button:SetScript("OnUpdate", nil)
-			button.timer:Hide()
-		end
-	end
-	if button.cd then
-		if duration and duration > 0 then
-			button.cd:SetCooldown(expiration - duration, duration)
-			button.cd:Show()
-		else
-			button.cd:Hide()
-		end
-	end
-
-	if button.glowFrame then
-		if aura.priority == 6 then
-			Core.ShowOverlayGlow(button.glowFrame)
-		else
-			Core.HideOverlayGlow(button.glowFrame)
-		end
-	end
-	button:Show()
-end
-
-function UF:AurasIndicator_UpdatePriority(numDebuffs, unit)
-	local auras = self.AurasIndicator
-	local raidAuras = self.RaidAuras
-
-	for i = 1, numDebuffs do
-		local aura = raidAuras.debuffList[i]
-
-		if auras.instAura then
-			local instPrio
-			local debuffList = instanceName and auras.Debuffs[instanceName] or auras.Debuffs[0]
-			if debuffList then
-				instPrio = debuffList[aura.spellID]
-			end
-
-			if instPrio and (instPrio == 6 or instPrio > aura.priority) then
-				aura.priority = instPrio
-			end
-		end
-	end
-
-	sort(raidAuras.debuffList, UF.SortAuraTable)
-end
-
-function UF:AuraButton_OnEnter()
-	if not self.index then return end
-	GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-	GameTooltip:ClearLines()
-	GameTooltip:SetUnitAura(self.unit, self.index, self.filter)
-	GameTooltip:Show()
-end
-
-function UF:AurasIndicator_UpdateOptions()
-	local auras = self.AurasIndicator
-	if not auras then return end
-
-	auras.instAura = Config.DB["UFs"]["ShowCustomInstanceAuras"]
-	auras.dispellType = Config.DB["UFs"]["CustomInstanceAuraDispellType"]
-	local size = Config.DB["UFs"]["CustomInstanceAuraSize"]
-	local disableMouse = Config.DB["UFs"]["CustomInstanceAuraClickThrough"]
-
-	for i = 1, 2 do
-		local button = auras.buttons[i]
-		if button then
-			button:SetSize(size, size)
-			button:EnableMouse(not disableMouse)
-		end
-	end
-end
-
-function UF:CreateAurasIndicator(frame)
-	local auraSize = 18
-	local spacing = 4
-	local numButtons = 2
-	local totalWidth = (auraSize + spacing) * (numButtons - 1) + auraSize
-
-	local auraFrame = CreateFrame("Frame", nil, frame)
-	auraFrame:SetSize(totalWidth, auraSize)
-	auraFrame:SetPoint("BOTTOM", frame.Health, "BOTTOM", 0, 3)
-	auraFrame:SetFrameLevel(frame:GetFrameLevel() + 5)
-	auraFrame.instAura = Config.DB["UFs"]["ShowCustomInstanceAuras"]
-	auraFrame.dispellType = Config.DB["UFs"]["CustomInstanceAuraDispellType"]
-
-	auraFrame.buttons = {}
-
-	for i = 1, numButtons do
-		local button = CreateFrame("Frame", nil, auraFrame)
-		button:SetSize(auraSize, auraSize)
-		button:SetFrameLevel(frame:GetFrameLevel() + 3)
-		Core.PixelIcon(button)
-		Core.CreateSD(button, 3, true)
-		button.__shadow:SetFrameLevel(frame:GetFrameLevel() + 2)
-		button:Hide()
-
-		button:SetScript("OnEnter", UF.AuraButton_OnEnter)
-		button:SetScript("OnLeave", Core.HideTooltip)
-
-		local parentFrame = CreateFrame("Frame", nil, button)
-		parentFrame:SetAllPoints()
-		parentFrame:SetFrameLevel(button:GetFrameLevel() + 6)
-		button.count = Core.CreateFS(parentFrame, 12, "", false, "BOTTOMRIGHT", 6, -3)
-		button.timer = Core.CreateFS(button, 12, "", false, "CENTER", 1, 0)
-		button.glowFrame = Core.CreateGlowFrame(button, auraSize)
-
-		auraFrame.buttons[i] = button
-	end
-
-	local half = (numButtons - 1) / 2
-	for i = 1, numButtons do
-		local button = auraFrame.buttons[i]
-		button:ClearAllPoints()
-
-		local offset = (i - 1 - half) * (auraSize + spacing)
-		button:SetPoint("CENTER", auraFrame, "CENTER", offset, 0)
-	end
-
-	frame.AurasIndicator = auraFrame
-	frame.AurasIndicator.Debuffs = UF.DebuffList
-
-	UF.AurasIndicator_UpdateOptions(frame)
 end
 
 function UF:UpdateRaidInfo()
-	CheckInstance()
-	Core:RegisterEvent("PLAYER_ENTERING_WORLD", CheckInstance)
 	UF:UpdateRaidDebuffs()
+	Core:RegisterEvent("PLAYER_ENTERING_WORLD", SelectInstance)
 end

@@ -41,6 +41,16 @@ Unit frames and nameplates use pinned oUF's native aura groups. Boss and arena k
 | Ordering and wrapping | Native groups follow filter priority, then aura instance ID. Groups can change the ordering seen with the former index scan. Nameplates and separate boss/arena debuffs use a rectangular grid with exactly the configured icon budget. When that budget does not divide evenly into the available columns, rows can wrap earlier. The plate grid leaves room for timers and counts. |
 | Styling changes during restrictions | Native groups continue updating. Edits to existing pooled buttons apply after the aura restriction ends. Blizzard supplies the dispel-border artwork and drives countdown timing. |
 
+## Custom raid indicators on Forever
+
+Party and raid frames use native aura groups for the two bottom-center encounter icons, the three icons at each right corner, and the four bottom-left debuffs (three across, growing upward). The player, group units and party pets use a native dispel slot over Health. oUF changes each container's unit on reassignment. Blizzard releases its buttons and clears their bound icon, duration, count and tooltip when an aura disappears.
+
+- Encounter groups use the configured instance list and priorities 6 through 1. Equal priorities use the native reverse expiration sort, which places permanent effects first. Priority 6 uses a pulsing glow. The archived dispel-mode setting never assigned a center-icon priority; its saved value is retained. Health highlighting has its own switch.
+- Identity filtering follows the build 71139 rules above. Most harmful encounter IDs on assistable units cannot produce a custom icon or be blacklisted. Corner rules use exact IDs and the configured ownership flag. Alternate spell ranks sharing a name need their own entries.
+- Each display has an independent native assignment. An eligible harmful aura can appear in more than one display. Within a corner, harmful effects precede helpful effects, and all-caster rules precede owner-only rules. The two center icons and each corner share a clipped row across priority or ownership groups. Artwork and text extending beyond those rows may be cropped.
+- Blizzard-style debuffs use the client's raid visibility and debuff ordering. Click-through applies to all four icons. The dispel overlay uses the client's current player-dispellable filter and the existing type colors at half opacity. With multiple eligible dispels it selects by aura instance ID.
+- Group filters and bounds update when settings change. Size and mouse edits to existing protected buttons finish when aura restrictions lift. No aura scan, expiration arithmetic or spell-ID lookup against live aura data runs in addon Lua.
+
 ## Remaining integration work
 
-Migrate custom raid auras, corner indicators, raid debuffs, dispel highlighting, and cast timing. Replace the plate combat-log interrupt subscription with the unit cast callback. The layout still assigns the legacy raid-aura fields. Their archived handler is unloaded pending migration.
+Migrate cast timing and replace the plate combat-log interrupt subscription with the unit cast callback.

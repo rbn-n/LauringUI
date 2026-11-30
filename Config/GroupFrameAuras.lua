@@ -52,6 +52,15 @@ Config.CornerBuffs = {
 }
 
 
+function Config.GetDefaultCornerBuff(class, spellID)
+	local spells = Config.CornerBuffs[class]
+	if spells and spells[spellID] then return spells[spellID] end
+	for _, entries in pairs(Config.CornerBuffs) do
+		local value = entries[spellID]
+		if value and value[2] then return value end
+	end
+end
+
 -- Corner icon blacklist (used to ignore certain auras from being shown in corner indicators)
 Config.CornerBlackList = {
 	[57669] = true, -- Renew triggered by Vampiric Touch or Winter’s Chill

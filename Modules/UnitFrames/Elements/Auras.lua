@@ -22,6 +22,8 @@ plateDuration:SetBreakpoints({
 	{threshold = 86400, format = "%.0f"..DB.MyColor.."d|r", components = {{div = 86400}}},
 })
 
+UF.AuraDurationFormatter = plateDuration
+
 local function StyleButton(element, button, options)
 	local width, height = element.width, element.height
 	button:SetSize(width, height)
@@ -295,6 +297,11 @@ end
 
 function UF:ToggleUFAuras(frame, enable)
 	if not frame then return end
+	-- The player shares the oUF Auras lifecycle with an independent dispel slot.
+	if frame.DebuffHighlight and frame.Auras then
+		frame.Auras:SetEnabled(enable)
+		return
+	end
 	if enable and not frame:IsElementEnabled("Auras") then
 		frame:EnableElement("Auras")
 		for _, element in pairs({frame.Auras, frame.Buffs, frame.Debuffs}) do
