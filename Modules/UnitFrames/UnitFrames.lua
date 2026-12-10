@@ -22,7 +22,6 @@ local function CreatePlayer(frame)
 	UF:CreateAuras(frame)
 	UF:CreateDebuffHighlight(frame)
 	UF:CreateEclipseBar(frame)
-    UF:ReskinMirrorBars()
 end
 
 local function CreateTarget(frame)

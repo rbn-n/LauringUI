@@ -2,31 +2,37 @@ local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
 local UF = Core:GetModule("UnitFrames")
 
+local function ApplyTimerTexture(bar)
+	bar.StatusBar:SetStatusBarTexture(DB.StatusBarTexture)
+end
+
 local function ReskinTimerBar(bar)
 	bar:SetSize(280, 15)
 	Core.RemoveBlizzTextures(bar, true)
-
-	local statusbar = _G[bar:GetName().."StatusBar"]
-	if statusbar then
-		statusbar:SetAllPoints()
-		statusbar:SetStatusBarTexture(DB.StatusBarTexture)
-	else
-		bar:SetStatusBarTexture(DB.StatusBarTexture)
-	end
+	bar.StatusBar:ClearAllPoints()
+	bar.StatusBar:SetAllPoints(bar)
+	bar.Text:ClearAllPoints()
+	bar.Text:SetAllPoints(bar)
 
 	Core:CreateBorder(bar, 1)
 	Core:CreateShadow(bar, 5)
+
+	-- Blizzard replaces the fill atlas whenever a timer starts or reuses a slot.
+	ApplyTimerTexture(bar)
+	hooksecurefunc(bar, "Setup", ApplyTimerTexture)
 end
 
+local styled = {}
 function UF:ReskinMirrorBars()
-	local previous
-	for i = 1, 3 do
-		local bar = _G["MirrorTimer"..i]
-		ReskinTimerBar(bar)
-
-		if previous then
-			bar:SetPoint("TOP", previous, "BOTTOM", 0, -5)
+	local container = MirrorTimerContainer
+	container.spacing = 5
+	for _, bar in ipairs(container.mirrorTimers) do
+		if not styled[bar] then
+			ReskinTimerBar(bar)
+			styled[bar] = true
 		end
-		previous = bar
 	end
+	container:Layout()
 end
+
+EventUtil.ContinueOnAddOnLoaded("Blizzard_MirrorTimer", UF.ReskinMirrorBars)
