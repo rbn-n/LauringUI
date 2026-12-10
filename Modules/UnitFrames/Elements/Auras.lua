@@ -24,6 +24,43 @@ plateDuration:SetBreakpoints({
 
 UF.AuraDurationFormatter = plateDuration
 
+-- GlowTexture stores four edges followed by four corners. Stretch the edges
+-- between anchors so BackdropTemplate never has to read secret aura dimensions.
+local function AddShadowPiece(button, border, index, point, anchor, point2, anchor2)
+	local piece = button:CreateTexture(nil, "BACKGROUND", nil, -1)
+	piece:SetTexture(DB.GlowTexture)
+	piece:SetVertexColor(0, 0, 0, .4)
+	piece:SetSize(5, 5)
+	piece:SetPoint(point, border, anchor)
+	if point2 then piece:SetPoint(point2, border, anchor2) end
+	local left = index / 8 + 1 / 128
+	local right = (index + 1) / 8 - 1 / 128
+	if index == 2 or index == 3 then
+		piece:SetTexCoord(left, .9375, right, .9375, left, .0625, right, .0625)
+	else
+		piece:SetTexCoord(left, right, .0625, .9375)
+	end
+end
+
+function UF:StyleAuraIcon(button, shadow)
+	button.Icon:SetTexCoord(x1, x2, y1, y2)
+	local border = button:CreateTexture(nil, "BACKGROUND")
+	border:SetColorTexture(0, 0, 0, 1)
+	local pixel = Config.PixelMultiplexer
+	border:SetPoint("TOPLEFT", button.Icon, "TOPLEFT", -pixel, pixel)
+	border:SetPoint("BOTTOMRIGHT", button.Icon, "BOTTOMRIGHT", pixel, -pixel)
+	if not shadow then return end
+
+	AddShadowPiece(button, border, 0, "TOPRIGHT", "TOPLEFT", "BOTTOMRIGHT", "BOTTOMLEFT")
+	AddShadowPiece(button, border, 1, "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT")
+	AddShadowPiece(button, border, 2, "BOTTOMLEFT", "TOPLEFT", "BOTTOMRIGHT", "TOPRIGHT")
+	AddShadowPiece(button, border, 3, "TOPLEFT", "BOTTOMLEFT", "TOPRIGHT", "BOTTOMRIGHT")
+	AddShadowPiece(button, border, 4, "BOTTOMRIGHT", "TOPLEFT")
+	AddShadowPiece(button, border, 5, "BOTTOMLEFT", "TOPRIGHT")
+	AddShadowPiece(button, border, 6, "TOPRIGHT", "BOTTOMLEFT")
+	AddShadowPiece(button, border, 7, "TOPLEFT", "BOTTOMRIGHT")
+end
+
 local function StyleButton(element, button, options)
 	local width, height = element.width, element.height
 	button:SetSize(width, height)
@@ -57,7 +94,7 @@ local function StyleButton(element, button, options)
 end
 
 local function PostCreateButton(element, button, options)
-	Core.ReskinIcon(button.Icon, true)
+	UF:StyleAuraIcon(button, true)
 	local highlight = button:CreateTexture(nil, "HIGHLIGHT")
 	highlight:SetColorTexture(1, 1, 1, .25)
 	highlight:SetAllPoints()

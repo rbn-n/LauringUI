@@ -28,7 +28,7 @@ Core:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED", function()
 end)
 
 local function StyleButton(element, button, options)
-	Core.ReskinIcon(button.Icon, element.encounter)
+	UF:StyleAuraIcon(button, element.encounter)
 	button.Count:ClearAllPoints()
 	if element.corner then
 		button.Count:SetPoint("BOTTOMRIGHT", -3, -1)
