@@ -21,6 +21,11 @@ function UF:CalculateHealthHeight(frame)
 end
 
 function UF:CreateHealthBar(frame)
+    -- Reserve two levels below the unit frame for the bars and their overlays.
+    if frame:GetFrameLevel() < 2 then
+        frame:SetFrameLevel(2)
+    end
+
     local health = CreateFrame("StatusBar", nil, frame)
     health:SetPoint("TOPLEFT", frame)
 	health:SetPoint("TOPRIGHT", frame)

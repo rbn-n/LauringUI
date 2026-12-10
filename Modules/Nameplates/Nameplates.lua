@@ -7,7 +7,6 @@ local UF = Core:GetModule("UnitFrames")
 local _G = getfenv(0)
 local strmatch, tonumber, pairs, unpack, rad = string.match, tonumber, pairs, unpack, math.rad
 local UnitThreatSituation, UnitIsTapDenied, UnitPlayerControlled = UnitThreatSituation, UnitIsTapDenied, UnitPlayerControlled
-local UnitIsUnit = oUF.Private.unitIsUnit
 local UnitReaction, UnitIsConnected, UnitIsPlayer, UnitSelectionColor = UnitReaction, UnitIsConnected, UnitIsPlayer, UnitSelectionColor
 local UnitClassification, UnitExists, InCombatLockdown, UnitCanAttack = UnitClassification, UnitExists, InCombatLockdown, UnitCanAttack
 local UnitGUID, UnitName, UnitHealth, UnitHealthMax = UnitGUID, UnitName, UnitHealth, UnitHealthMax
@@ -21,6 +20,10 @@ local GetNumQuestLogEntries, GetQuestLogTitle = GetNumQuestLogEntries, GetQuestL
 local GetSpellName = C_Spell.GetSpellName
 
 local platesList = {}
+
+local function UnitIsUnit(unit, compareUnit)
+	return scrubsecretvalues(_G.UnitIsUnit(unit, compareUnit))
+end
 
 -- Init
 function Nameplates:UpdateCVars()

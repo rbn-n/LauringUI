@@ -69,7 +69,7 @@ function UF:CreatePowerBar(frame)
 
     power:SetHeight(powerHeight)
     power:SetStatusBarTexture(DB.StatusBarTexture2)
-	power:SetFrameLevel(frame:GetFrameLevel() - 2)
+	power:SetFrameLevel(frame.Health:GetFrameLevel())
 
     local background = power:CreateTexture(nil, "BACKGROUND")
     background:SetTexture("Interface\\Buttons\\WHITE8x8")
