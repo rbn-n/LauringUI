@@ -2,8 +2,8 @@ local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
 local QoL = Core:GetModule("QoL")
 
-local ColorPickerFrame, ColorSwatch = _G.ColorPickerFrame, _G.ColorSwatch
-local OpacitySliderFrame, ColorPickerFrameHeader = _G.OpacitySliderFrame, _G.ColorPickerFrameHeader
+local ColorPickerFrame = _G.ColorPickerFrame
+local content = ColorPickerFrame.Content
 
 -- Helper to convert hex to RGB component
 local function TranslateColor(color)
@@ -15,7 +15,7 @@ end
 local function UpdateColor(self)
 	local r, g, b = strmatch(self.colorStr or "", "(%x%x)(%x%x)(%x%x)$")
 	r, g, b = TranslateColor(r), TranslateColor(g), TranslateColor(b)
-	ColorPickerFrame:SetColorRGB(r, g, b)
+	content.ColorPicker:SetColorRGB(r, g, b)
 end
 
 -- Retrieve color safely from input boxes
@@ -34,25 +34,15 @@ local function UpdateColorRGB(self)
 	UpdateColor(self)
 end
 
--- Update color from hex box
-local function UpdateColorString(self)
-	self.colorStr = self:GetText()
-	UpdateColor(self)
-end
-
 -- Helper to create a text input box
 local function CreateCodeBox(width, index, text)
 	local box = Core.CreateEditBox(ColorPickerFrame, width, 22)
-	box:SetMaxLetters(index == 4 and 6 or 3)
+	box:SetMaxLetters(3)
 	box:SetTextInsets(0, 0, 0, 0)
-	box:SetPoint("TOPLEFT", ColorSwatch, "BOTTOMLEFT", 0, -index*24 + 2)
+	box:SetPoint("TOPLEFT", content.ColorSwatchOriginal, "BOTTOMLEFT", 10, -index*24 + 20)
 	Core.CreateFS(box, 14, text, "system", "LEFT", -15, 0)
 
-	if index == 4 then
-		box:HookScript("OnEnterPressed", UpdateColorString)
-	else
-		box:HookScript("OnEnterPressed", UpdateColorRGB)
-	end
+	box:HookScript("OnEnterPressed", UpdateColorRGB)
 
 	return box
 end
@@ -63,12 +53,9 @@ function QoL:EnhancedColorPicker()
 	if pickerFrame._enhancedSetup then return end
 	pickerFrame._enhancedSetup = true
 
-	pickerFrame:SetHeight(math.max(pickerFrame:GetHeight(), 250))
-	OpacitySliderFrame:SetPoint("TOPLEFT", ColorSwatch, "TOPRIGHT", 50, 0)
-
-	local mover = CreateFrame("Frame", nil, pickerFrame)
-	mover:SetAllPoints(ColorPickerFrameHeader)
-	Core.CreateMF(mover, pickerFrame) -- make movable via header
+	pickerFrame:SetHeight(math.max(pickerFrame:GetHeight(), 260))
+	content.HexBox:ClearAllPoints()
+	content.HexBox:SetPoint("BOTTOMRIGHT", content, -23, 68)
 
 	-- Class Color Bar
 	local colorBar = CreateFrame("Frame", nil, pickerFrame)
@@ -95,19 +82,17 @@ function QoL:EnhancedColorPicker()
 	pickerFrame.__boxR = CreateCodeBox(45, 1, "|cffff0000R")
 	pickerFrame.__boxG = CreateCodeBox(45, 2, "|cff00ff00G")
 	pickerFrame.__boxB = CreateCodeBox(45, 3, "|cff0000ffB")
-	pickerFrame.__boxH = CreateCodeBox(70, 4, "#")
 
-	-- Sync boxes when color is picked
-	pickerFrame:HookScript("OnColorSelect", function(self)
+	-- The native picker owns the hex field and opacity slider.
+	content.ColorPicker:HookScript("OnColorSelect", function(self)
 		local r, g, b = self:GetColorRGB()
 		r = Core:Round(r * 255)
 		g = Core:Round(g * 255)
 		b = Core:Round(b * 255)
 
-		self.__boxR:SetText(r)
-		self.__boxG:SetText(g)
-		self.__boxB:SetText(b)
-		self.__boxH:SetText(format("%02x%02x%02x", r, g, b))
+		pickerFrame.__boxR:SetText(r)
+		pickerFrame.__boxG:SetText(g)
+		pickerFrame.__boxB:SetText(b)
 	end)
 end
 

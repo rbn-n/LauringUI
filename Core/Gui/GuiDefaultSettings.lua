@@ -20,7 +20,6 @@ G.TabList = {
 }
 
 G.DefaultSettings = {
-	BFA = false,
 	Mover = {},
 	TempAnchor = {},
 	Bags = {
@@ -463,33 +462,12 @@ G.AccountSettings = {
 }
 
 
-local ignoredTable = {
-	["Mover"] = true,
-	["TempAnchor"] = true,
-}
-
-local function InitialSettings(source, target, fullClean)
-	for i, j in pairs(source) do
-		if type(j) == "table" then
-			if target[i] == nil then target[i] = {} end
-			for k, v in pairs(j) do
-				if target[i][k] == nil then
-					target[i][k] = v
-				end
-			end
-		else
-			if target[i] == nil then target[i] = j end
-		end
-	end
-
-	for i, j in pairs(target) do
-		if source[i] == nil then target[i] = nil end
-		if fullClean and type(j) == "table" and not ignoredTable[i] then
-			for k, v in pairs(j) do
-				if source[i] and source[i][k] == nil then
-					target[i][k] = nil
-				end
-			end
+local function InitialSettings(source, target)
+	for key, value in pairs(source) do
+		if target[key] == nil then
+			target[key] = type(value) == "table" and CopyTable(value) or value
+		elseif type(value) == "table" and type(target[key]) == "table" then
+			InitialSettings(value, target[key])
 		end
 	end
 end
@@ -525,15 +503,11 @@ loader:SetScript("OnEvent", function(self, _, addon)
 
 	if LauringUIAccountDB["ProfileIndex"][DB.MyFullName] == 1 then
 		Config.DB = LauringUIDB
-		if not Config.DB["BFA"] then
-			wipe(Config.DB)
-			Config.DB["BFA"] = true
-		end
 	else
 		Config.DB = LauringUICharacterDB[LauringUIAccountDB["ProfileIndex"][DB.MyFullName] - 1]
 	end
 
-    InitialSettings(G.DefaultSettings, Config.DB, true)
+    InitialSettings(G.DefaultSettings, Config.DB)
 
 	Core:SetupUIScale(true)
 

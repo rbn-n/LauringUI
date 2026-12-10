@@ -9,7 +9,7 @@ LauringUIDB, LauringUIAccountDB, LauringUICharacterDB = {}, {}, {}
 local Core, Config, L, DB = unpack(ns)
 local pairs, next, tinsert = pairs, next, table.insert
 local min, max = math.min, math.max
-local CombatLogGetCurrentEventInfo, GetPhysicalScreenSize = CombatLogGetCurrentEventInfo, GetPhysicalScreenSize
+local GetPhysicalScreenSize = GetPhysicalScreenSize
 
 GetAddOnMetadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata -- deprecated
 
@@ -19,11 +19,7 @@ local events = {}
 local host = CreateFrame("Frame")
 host:SetScript("OnEvent", function(_, event, ...)
 	for func in pairs(events[event]) do
-		if event == "COMBAT_LOG_EVENT_UNFILTERED" then
-			func(event, CombatLogGetCurrentEventInfo())
-		else
-			func(event, ...)
-		end
+		func(event, ...)
 	end
 end)
 

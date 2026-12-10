@@ -61,32 +61,31 @@ function Core.UnitColor(unit)
 	return r, g, b
 end
 
+local function SetSwatchColor(swatch, r, g, b)
+	swatch.tex:SetVertexColor(r, g, b)
+	swatch.color.r, swatch.color.g, swatch.color.b = r, g, b
+end
+
 local function UpdateColorPicker()
-		local swatch = ColorPickerFrame.__swatch
-		local r, g, b = ColorPickerFrame:GetColorRGB()
-		r = Core:Round(r, 2)
-		g = Core:Round(g, 2)
-		b = Core:Round(b, 2)
-		swatch.tex:SetVertexColor(r, g, b)
-		swatch.color.r, swatch.color.g, swatch.color.b = r, g, b
-	end
+	local r, g, b = ColorPickerFrame:GetColorRGB()
+	SetSwatchColor(ColorPickerFrame:GetExtraInfo(), Core:Round(r, 2), Core:Round(g, 2), Core:Round(b, 2))
+end
 
-	local function CancelColorPicker()
-		local swatch = ColorPickerFrame.__swatch
-		local r, g, b = ColorPickerFrame:GetPreviousValues()
-		swatch.tex:SetVertexColor(r, g, b)
-		swatch.color.r, swatch.color.g, swatch.color.b = r, g, b
-	end
+local function CancelColorPicker()
+	local swatch = ColorPickerFrame:GetExtraInfo()
+	SetSwatchColor(swatch, ColorPickerFrame:GetPreviousValues())
+end
 
-	local function OpenColorPicker(self)
-		local r, g, b = self.color.r, self.color.g, self.color.b
-		ColorPickerFrame.__swatch = self
-		ColorPickerFrame.swatchFunc = UpdateColorPicker
-		ColorPickerFrame.previousValues = {r = r, g = g, b = b}
-		ColorPickerFrame.cancelFunc = CancelColorPicker
-		ColorPickerFrame:SetColorRGB(r, g, b)
-		ColorPickerFrame:Show()
-	end
+local function OpenColorPicker(swatch)
+	local color = swatch.color
+	ColorPickerFrame:SetupColorPickerAndShow({
+		r = color.r, g = color.g, b = color.b,
+		hasOpacity = false,
+		extraInfo = swatch,
+		swatchFunc = UpdateColorPicker,
+		cancelFunc = CancelColorPicker,
+	})
+end
 
 	local function GetSwatchTexColor(tex)
 		local r, g, b = tex:GetVertexColor()
@@ -99,7 +98,7 @@ local function UpdateColorPicker()
 	local function ResetColorPicker(swatch)
 		local defaultColor = swatch.__default
 		if defaultColor then
-			ColorPickerFrame:SetColorRGB(defaultColor.r, defaultColor.g, defaultColor.b)
+			ColorPickerFrame.Content.ColorPicker:SetColorRGB(defaultColor.r, defaultColor.g, defaultColor.b)
 		end
 	end
 

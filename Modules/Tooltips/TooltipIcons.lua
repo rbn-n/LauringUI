@@ -3,7 +3,7 @@ local Core, Config, L, DB = unpack(ns)
 local Tooltip = Core:GetModule("Tooltips")
 
 local gsub, unpack, strfind = gsub, unpack, strfind
-local GetSpellTexture = GetSpellTexture
+local GetSpellTexture = C_Spell.GetSpellTexture
 local newString = "0:0:64:64:5:59:5:59"
 
 function Tooltip:SetupTooltipIcon(icon)

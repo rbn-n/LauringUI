@@ -403,7 +403,6 @@ local function ReloadDefaultSettings()
 			Config.DB[i] = j
 		end
 	end
-	Config.DB["BFA"] = true -- don't empty data on next loading
 end
 
 function G:ImportGUIData()

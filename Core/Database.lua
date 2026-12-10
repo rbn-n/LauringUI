@@ -1,9 +1,6 @@
 local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
 
-local GetSpecialization = GetSpecialization or C_SpecializationInfo.GetSpecialization
-local GetSpecializationInfo = GetSpecializationInfo or C_SpecializationInfo.GetSpecializationInfo
-
 local CUSTOM_CLASS_COLORS = CUSTOM_CLASS_COLORS
 
 -- Deprecated
@@ -62,7 +59,8 @@ DB.MyRealm = GetRealmName()
 DB.MyFullName = DB.MyName.."-"..DB.MyRealm
 DB.MyName = UnitName("player")
 DB.MyRealm = GetRealmName()
-DB.MyClass = select(2, UnitClass("player"))
+local _, playerClass, classID = UnitClass("player")
+DB.MyClass = playerClass
 DB.ClassList = {}
 for k, v in pairs(LOCALIZED_CLASS_NAMES_MALE) do
 	DB.ClassList[v] = k
@@ -126,48 +124,32 @@ LE_ITEM_CLASS_GLYPH = LE_ITEM_CLASS_GLYPH or Enum.ItemClass.Glyph
 LE_ITEM_CLASS_BATTLEPET = LE_ITEM_CLASS_BATTLEPET or Enum.ItemClass.Battlepet
 LE_ITEM_CLASS_WOW_TOKEN = LE_ITEM_CLASS_WOW_TOKEN or Enum.ItemClass.WoWToken
 
--- local function CheckRole()
--- 	local specIndex = GetSpecialization()
--- 	if not specIndex then
--- 		DB.Role = nil
--- 		return
--- 	end
-
--- 	local _, _, _, _, role = GetSpecializationInfo(specIndex)
--- 	DB.Role = role
--- end
-
--- Core:RegisterEvent("PLAYER_LOGIN", CheckRole)
--- Core:RegisterEvent("PLAYER_TALENT_UPDATE", CheckRole)
--- Core:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", CheckRole)
-
-local function HasProtectionAsMainTree()
-	local _, class = UnitClass("player")
-	if class ~= "WARRIOR" and class ~= "PALADIN" then
-		return false
-	end
-
-	local highestPoints = 0
-	local highestTabName = nil
-
-	for treeIndex = 1, GetNumTalentTabs() do
-		local _, tabname, _, _, pointsSpent = GetTalentTabInfo(treeIndex)
-
-		if pointsSpent > highestPoints then
-			highestPoints = pointsSpent
-			highestTabName = tabname
+function Core:GetTalentDistribution(points, names, icons)
+	local group = C_SpecializationInfo.GetActiveSpecGroup()
+	local count = C_SpecializationInfo.GetNumSpecializationsForClassID(classID)
+	local highest = 0
+	local mainName, mainRole
+	for index = 1, count do
+		local _, name, _, icon, role, _, spent = C_SpecializationInfo.GetSpecializationInfo(index, false, false, nil, nil, group)
+		if points then points[index] = spent end
+		if names then names[index], icons[index] = name, icon end
+		-- Keep the first tree in native order on a tie.
+		if spent > highest then
+			highest, mainName, mainRole = spent, name, role
 		end
 	end
+	return count, mainName, mainRole
+end
 
-	if not highestTabName then
-		return false
-	end
+local function HasProtectionAsMainTree()
+	if playerClass ~= "WARRIOR" and playerClass ~= "PALADIN" then return false end
 
-	return highestTabName == "Protection" or highestTabName == L["Protection"]
+	local _, name, role = Core:GetTalentDistribution()
+	return role == "TANK" or name == "Protection" or (name ~= nil and name == L["Protection"])
 end
 
 local function IsAssignedTankRole()
-	return UnitGroupRolesAssigned("player") == "TANK"
+	return scrubsecretvalues(UnitGroupRolesAssigned("player")) == "TANK"
 end
 
 local function UpdateTankState()
