@@ -124,8 +124,10 @@ LE_ITEM_CLASS_GLYPH = LE_ITEM_CLASS_GLYPH or Enum.ItemClass.Glyph
 LE_ITEM_CLASS_BATTLEPET = LE_ITEM_CLASS_BATTLEPET or Enum.ItemClass.Battlepet
 LE_ITEM_CLASS_WOW_TOKEN = LE_ITEM_CLASS_WOW_TOKEN or Enum.ItemClass.WoWToken
 
+local GetActiveTalentGroup = C_SpecializationInfo.GetActiveSpecGroup
+
 function Core:GetTalentDistribution(points, names, icons)
-	local group = C_SpecializationInfo.GetActiveSpecGroup()
+	local group = GetActiveTalentGroup()
 	local count = C_SpecializationInfo.GetNumSpecializationsForClassID(classID)
 	local highest = 0
 	local mainName, mainRole
@@ -141,7 +143,16 @@ function Core:GetTalentDistribution(points, names, icons)
 	return count, mainName, mainRole
 end
 
-local function HasProtectionAsMainTree()
+-- Forever 71139: Primal Bite (spell 407995) is the Bear-only Feral capstone.
+local PRIMAL_BITE_NODE = 104956
+
+local function IsTankBuild()
+	if playerClass == "DRUID" then
+		local configID = C_SpecializationInfo.GetCombatConfigIDForSpecGroup(GetActiveTalentGroup())
+		local node = configID and C_Traits.GetNodeInfo(configID, PRIMAL_BITE_NODE)
+		return node ~= nil and node.activeRank > 0
+	end
+
 	if playerClass ~= "WARRIOR" and playerClass ~= "PALADIN" then return false end
 
 	local _, name, role = Core:GetTalentDistribution()
@@ -166,7 +177,7 @@ local function UpdateTankState()
 	end
 
 	-- Talent-based tank detection
-	if HasProtectionAsMainTree() then
+	if IsTankBuild() then
 		DB.IsTank = true
 		return
 	end
