@@ -9,51 +9,33 @@ local newString = "0:0:64:64:5:59:5:59"
 function Tooltip:SetupTooltipIcon(icon)
 	local title = icon and _G[self:GetName().."TextLeft1"]
 	local titleText = title and title:GetText()
-	if titleText then
-		title:SetFormattedText("|T%s:20:20:"..newString..":%d|t %s", icon, 20, titleText)
+	if not issecretvalue(titleText) and titleText then
+		local prefix = ("|T%s:20:20:"..newString..":20|t "):format(icon)
+		if titleText:sub(1, #prefix) ~= prefix then title:SetText(prefix..titleText) end
 	end
 
 	for i = 2, self:NumLines() do
 		local line = _G[self:GetName().."TextLeft"..i]
 		if not line then break end
 		local text = line:GetText()
-		if text and text ~= " " and not strfind(text, "UI%-CharacterCreate%-Classes") then
+		if not issecretvalue(text) and text and text ~= " " and not strfind(text, "UI%-CharacterCreate%-Classes") then
 			local newText, count = gsub(text, "|T([^:]-):[%d+:]+|t", "|T%1:14:14:"..newString.."|t")
 			if count > 0 then line:SetText(newText) end
 		end
 	end
 end
 
-function Tooltip:HookTooltipCleared()
-	self.tipModified = false
+function Tooltip:HookTooltipSetItem(data)
+	if data.id then Tooltip.SetupTooltipIcon(self, C_Item.GetItemIconByID(data.id)) end
 end
 
-function Tooltip:HookTooltipSetItem()
-	if not self.tipModified then
-		local _, link = self:GetItem()
-		if link then
-			Tooltip.SetupTooltipIcon(self, C_Item.GetItemIconByID(link))
-		end
-
-		self.tipModified = true
-	end
-end
-
-function Tooltip:HookTooltipSetSpell()
-	if not self.tipModified then
-		local _, id = self:GetSpell()
-		if id then
-			Tooltip.SetupTooltipIcon(self, GetSpellTexture(id))
-		end
-
-		self.tipModified = true
-	end
+function Tooltip:HookTooltipSetSpell(data)
+	if data.id then Tooltip.SetupTooltipIcon(self, GetSpellTexture(data.id)) end
 end
 
 function Tooltip:HookTooltipMethod()
-	self:HookScript("OnTooltipSetItem", Tooltip.HookTooltipSetItem)
-	self:HookScript("OnTooltipSetSpell", Tooltip.HookTooltipSetSpell)
-	self:HookScript("OnTooltipCleared", Tooltip.HookTooltipCleared)
+	Tooltip:RegisterDataCallback(self, Enum.TooltipDataType.Item, Tooltip.HookTooltipSetItem)
+	Tooltip:RegisterDataCallback(self, Enum.TooltipDataType.Spell, Tooltip.HookTooltipSetSpell)
 end
 
 local function updateBackdropColor(self, r, g, b)
@@ -79,7 +61,7 @@ function Tooltip:ReskinTooltipIcons()
 	Tooltip.HookTooltipMethod(GameTooltip)
 	Tooltip.HookTooltipMethod(ItemRefTooltip)
 
-	hooksecurefunc(GameTooltip, "SetUnitAura", function(self)
+	Tooltip:RegisterDataCallback(GameTooltip, Enum.TooltipDataType.UnitAura, function(self)
 		Tooltip.SetupTooltipIcon(self)
 	end)
 

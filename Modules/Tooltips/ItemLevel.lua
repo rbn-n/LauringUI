@@ -21,7 +21,7 @@ function Tooltip:InspectOnUpdate(elapsed)
 		self:Hide()
 		ClearInspectPlayer()
 
-		if currentUNIT and UnitGUID(currentUNIT) == currentGUID then
+		if currentUNIT and scrubsecretvalues(UnitGUID(currentUNIT)) == currentGUID then
 			Core:RegisterEvent("INSPECT_READY", Tooltip.GetInspectInfo)
 			NotifyInspect(currentUNIT)
 		end
@@ -40,13 +40,14 @@ function Tooltip:GetInspectInfo(...)
 			lastTime = thisTime
 
 			local unit = ...
-			if UnitGUID(unit) == currentGUID then
+			if currentGUID and not issecretvalue(unit) and scrubsecretvalues(UnitGUID(unit)) == currentGUID then
 				Tooltip:InspectUnit(unit, true)
 			end
 		end
 	elseif self == "INSPECT_READY" then
 		local guid = ...
-		if guid == currentGUID then
+		if issecretvalue(guid) or guid ~= currentGUID then return end
+		if currentUNIT then
 			local level = Tooltip:GetUnitItemLevel(currentUNIT)
 			cache[guid].level = level
 			cache[guid].getTime = GetTime()
@@ -63,14 +64,16 @@ end
 Core:RegisterEvent("UNIT_INVENTORY_CHANGED", Tooltip.GetInspectInfo)
 
 function Tooltip:SetupItemLevel(level)
+	local data = GameTooltip:GetPrimaryTooltipData()
+	if issecretvalue(data) or not data or not canaccesstable(data) or issecretvalue(data.guid) then return end
 	local _, unit = GameTooltip:GetUnit()
-	if not unit or UnitGUID(unit) ~= currentGUID then return end
+	if issecretvalue(unit) or not unit or scrubsecretvalues(UnitGUID(unit)) ~= currentGUID then return end
 
 	local levelLine
 	for i = 2, GameTooltip:NumLines() do
 		local line = _G["GameTooltipTextLeft"..i]
 		local text = line:GetText()
-		if text and strfind(text, levelPrefix) then
+		if not issecretvalue(text) and text and strfind(text, levelPrefix) then
 			levelLine = line
 		end
 	end
@@ -84,7 +87,7 @@ function Tooltip:SetupItemLevel(level)
 end
 
 function Tooltip:GetUnitItemLevel(unit)
-	if not unit or UnitGUID(unit) ~= currentGUID then return end
+	if issecretvalue(unit) or not unit or scrubsecretvalues(UnitGUID(unit)) ~= currentGUID then return end
 
 	local class = select(2, UnitClass(unit))
 	local ilvl, boa, total, mainhand, offhand, ranged = 0, 0, 0, 0, 0, 0
@@ -97,7 +100,7 @@ function Tooltip:GetUnitItemLevel(unit)
 			if itemTexture then
 				local itemLink = GetInventoryItemLink(unit, i)
 
-				if not itemLink then
+				if issecretvalue(itemLink) or not itemLink then
 					delay = true
 				else
 					local _, _, quality, level, _, _, _, _, slot = C_Item.GetItemInfo(itemLink)
@@ -110,7 +113,7 @@ function Tooltip:GetUnitItemLevel(unit)
 
 
 						if unit ~= "player" then
-							level = Core.GetItemLevel(itemLink) or level
+							level = C_Item.GetDetailedItemLevelInfo(itemLink) or level
 							if i < 16 then
 								total = total + level
 							elseif i == 16 then
@@ -157,11 +160,11 @@ end
 function Tooltip:InspectUnit(unit, forced)
 	local level
 
-	if UnitIsUnit(unit, "player") then
+	if scrubsecretvalues(UnitIsUnit(unit, "player")) then
 		level = self:GetUnitItemLevel("player")
 		self:SetupItemLevel(level)
 	else
-		if not unit or UnitGUID(unit) ~= currentGUID then return end
+		if issecretvalue(unit) or not unit or scrubsecretvalues(UnitGUID(unit)) ~= currentGUID then return end
 		if not UnitIsPlayer(unit) then return end
 
 		local currentDB = cache[currentGUID]
@@ -183,7 +186,9 @@ function Tooltip:InspectUnitItemLevel(unit)
 	if not IsShiftKeyDown() then return end
 
 	if not unit or not CanInspect(unit) then return end
-	currentUNIT, currentGUID = unit, UnitGUID(unit)
+	local guid = scrubsecretvalues(UnitGUID(unit))
+	if not guid then return end
+	currentUNIT, currentGUID = unit, guid
 	if not cache[currentGUID] then cache[currentGUID] = {} end
 
 	Tooltip:InspectUnit(unit)

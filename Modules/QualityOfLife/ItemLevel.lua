@@ -99,39 +99,11 @@ function QoL:ItemBorderSetColor(slotFrame, r, g, b)
 	end
 end
 
-local pending = {}
-
-
-function QoL:RefreshButtonInfo()
-	local unit = InspectFrame and InspectFrame.unit
-	if unit then
-		for index, slotFrame in pairs(pending) do
-			local link = GetInventoryItemLink(unit, index)
-			if link then
-				local level = Core.GetItemLevel(link, unit, index)
-				if level ~= "tooSoon" then
-					local quality = select(3, GetItemInfo(link))
-					local color = DB.QualityColors[quality]
-					QoL:ItemBorderSetColor(slotFrame, color.r, color.g, color.b)
-					if Config.DB["QoL"]["ShowItemLevel"] and level and level > 1 and quality > 1 then
-						slotFrame.iLvlText:SetText(level)
-						slotFrame.iLvlText:SetTextColor(color.r, color.g, color.b)
-					end
-					QoL:UpdateInspectILvl()
-
-					pending[index] = nil
-				end
-			end
-		end
-
-		if not next(pending) then
-			self:Hide()
-			return
-		end
-	else
-		wipe(pending)
-		self:Hide()
-	end
+local function GetSlotInfo(unit, index)
+	local link = GetInventoryItemLink(unit, index)
+	if issecretvalue(link) or not link then return end
+	local quality = select(3, GetItemInfo(link))
+	return C_Item.GetDetailedItemLevelInfo(link), quality
 end
 
 function QoL:ItemLevel_SetupLevel(frame, strType, unit)
@@ -140,40 +112,25 @@ function QoL:ItemLevel_SetupLevel(frame, strType, unit)
 	QoL:CreateItemString(frame, strType)
 
 	for index, slot in pairs(inspectSlots) do
-		--if index ~= 4 then
-			local slotFrame = _G[strType..slot.."Slot"]
-			slotFrame.iLvlText:SetText("")
-			slotFrame.enchantText:SetText("")
-			for i = 1, 5 do
-				local texture = slotFrame["textureIcon"..i]
-				texture:SetTexture(nil)
-				texture.bg:Hide()
-			end
-			QoL:ItemBorderSetColor(slotFrame, 0, 0, 0)
+		local slotFrame = _G[strType..slot.."Slot"]
+		slotFrame.iLvlText:SetText("")
+		slotFrame.enchantText:SetText("")
+		for i = 1, 5 do
+			local texture = slotFrame["textureIcon"..i]
+			texture:SetTexture(nil)
+			texture.bg:Hide()
+		end
+		QoL:ItemBorderSetColor(slotFrame, 0, 0, 0)
 
-			local itemTexture = GetInventoryItemTexture(unit, index)
-			if itemTexture then
-				local link = GetInventoryItemLink(unit, index)
-				if link then
-					local level = Core.GetItemLevel(link, unit, index)
-					if level ~= "tooSoon" then
-						local quality = select(3, GetItemInfo(link))
-						local color = DB.QualityColors[quality]
-						QoL:ItemBorderSetColor(slotFrame, color.r, color.g, color.b)
-						if Config.DB["QoL"]["ShowItemLevel"] and level and level > 1 and quality > 1 then
-							slotFrame.iLvlText:SetText(level)
-							slotFrame.iLvlText:SetTextColor(color.r, color.g, color.b)
-						end
-					else
-						pending[index] = slotFrame
-						QoL.QualityUpdater:Show()
-					end
-				else
-					pending[index] = slotFrame
-					QoL.QualityUpdater:Show()
-				end
+		local level, quality = GetSlotInfo(unit, index)
+		local color = DB.QualityColors[quality]
+		if color then
+			QoL:ItemBorderSetColor(slotFrame, color.r, color.g, color.b)
+			if level and level > 1 and quality > 1 then
+				slotFrame.iLvlText:SetText(level)
+				slotFrame.iLvlText:SetTextColor(color.r, color.g, color.b)
 			end
-		--end
+		end
 	end
 end
 
@@ -182,12 +139,10 @@ function QoL:ItemLevel_UpdatePlayer()
 end
 
 local function GetItemSlotLevel(unit, index)
-	local level
-	local itemLink = GetInventoryItemLink(unit, index)
-	if itemLink then
-		level = Core.GetItemLevel(itemLink, unit, index)
-	end
-	return tonumber(level) or 0
+	local link = GetInventoryItemLink(unit, index)
+	if issecretvalue(link) then return end
+	if link then return C_Item.GetDetailedItemLevelInfo(link) end
+	if not GetInventoryItemTexture(unit, index) then return 0 end
 end
 
 -- P1 174,187,200,213
@@ -215,6 +170,7 @@ function QoL:UpdateUnitILvl(unit, text)
 	for index = 1, 15 do
 		if index ~= 4 then
 			local level = GetItemSlotLevel(unit, index)
+			if not level then text:SetText("") return end
 			if level > 0 then
 				total = total + level
 			end
@@ -229,6 +185,7 @@ function QoL:UpdateUnitILvl(unit, text)
  		Note: We have to unify iLvl with others who use MerInspect,
 		 although it seems incorrect for Hunter with two melee weapons.
 	]]
+	if not mainhand or not offhand or not ranged then text:SetText("") return end
 	if mainhand > 0 and offhand > 0 then
 		total = total + mainhand + offhand
 	elseif offhand > 0 and ranged > 0 then
@@ -238,7 +195,7 @@ function QoL:UpdateUnitILvl(unit, text)
 	end
 
 	local average = Core:Round(total/16, 1)
-	text:SetText(average)
+	text:SetFormattedText("iLvl %s", average)
 	text:SetTextColor(GetILvlTextColor(average))
 end
 
@@ -246,34 +203,18 @@ function QoL:UpdateInspectILvl()
 	if not QoL.InspectILvl then return end
 
 	QoL:UpdateUnitILvl(InspectFrame.unit, QoL.InspectILvl)
-	QoL.InspectILvl:SetFormattedText("iLvl %s", QoL.InspectILvl:GetText())
 end
 
-local anchored
-local function AnchorInspectRotate()
-	if anchored then return end
-	InspectModelFrameRotateRightButton:ClearAllPoints()
-	InspectModelFrameRotateRightButton:SetPoint("BOTTOMLEFT", InspectFrameTab1, "TOPLEFT", 0, 2)
-
-	QoL.InspectILvl = Core.CreateFS(InspectPaperDollFrame, 15)
-	QoL.InspectILvl:ClearAllPoints()
-	QoL.InspectILvl:SetPoint("TOP", InspectLevelText, "BOTTOM", 0, -4)
-
-	anchored = true
-end
-
-function QoL:ItemLevel_UpdateInspect(...)
-	local guid = ...
-	if InspectFrame and InspectFrame.unit and UnitGUID(InspectFrame.unit) == guid then
-		AnchorInspectRotate()
-		QoL:ItemLevel_SetupLevel(InspectFrame, "Inspect", InspectFrame.unit)
-		QoL:UpdateInspectILvl()
-	end
+local function UpdateInspect()
+	local unit = InspectFrame.unit
+	if issecretvalue(unit) or not InspectFrame:IsShown() or not unit then return end
+	QoL:ItemLevel_SetupLevel(InspectFrame, "Inspect", unit)
+	QoL:UpdateInspectILvl()
 end
 
 local function GetItemQualityAndLevel(link)
 	local _, _, quality, level, _, _, _, _, _, _, _, classID = GetItemInfo(link)
-	level = Core.GetItemLevel(link) or level
+	level = C_Item.GetDetailedItemLevelInfo(link) or level
 	if quality and quality > 1 and level and level > 1 and DB.iLvlClassIDs[classID] then
 		return quality, level
 	end
@@ -281,17 +222,22 @@ end
 
 function QoL:ItemLevel_UpdateMerchant(link)
 	if not self.iLvl then
-		self.iLvl = Core.CreateFS(_G[self:GetName().."ItemButton"], DB.Font[2]+1, "", false, "BOTTOMLEFT", 1, 1)
+		self.iLvl = Core.CreateFS(self.ItemButton or _G[self:GetName().."ItemButton"], DB.Font[2]+1, "", false, "BOTTOMLEFT", 1, 1)
 	end
 	self.iLvl:SetText("")
-	if link then
+	self.itemLevelLink = link
+	if not link then return end
+	local function update()
+		if self.itemLevelLink ~= link then return end
 		local quality, level = GetItemQualityAndLevel(link)
-		if quality and level then
+		if quality then
 			local color = DB.QualityColors[quality]
 			self.iLvl:SetText(level)
 			self.iLvl:SetTextColor(color.r, color.g, color.b)
 		end
 	end
+	local item = Item:CreateFromItemLink(link)
+	if item:IsItemDataCached() then update() else item:ContinueOnItemLoad(update) end
 end
 
 function QoL.ItemLevel_UpdateTradePlayer(index)
@@ -314,7 +260,7 @@ function QoL.ItemLevel_ReplaceItemLink(link, name)
 
 	local modLink = itemCache[link]
 	if not modLink then
-		local itemLevel = Core.GetItemLevel(link)
+		local itemLevel = C_Item.GetDetailedItemLevelInfo(link)
 		if itemLevel then
 			modLink = gsub(link, "|h%[(.-)%]|h", "|h("..itemLevel..CHAT.IsItemWithGem(link)..")"..name.."|h")
 			itemCache[link] = modLink
@@ -413,37 +359,37 @@ function QoL:ItemLevel_FlyoutSetup()
 end
 
 function QoL:ShowItemLevel()
-	if not Config.DB["QoL"]["ShowItemLevel"] then return end
+	if not Config.DB["QoL"]["ShowItemLevel"] or QoL.itemLevelInitialized then return end
+	QoL.itemLevelInitialized = true
 
-	-- iLvl on CharacterFrame
-	CharacterFrame:HookScript("OnShow", QoL.ItemLevel_UpdatePlayer)
-	Core:RegisterEvent("PLAYER_EQUIPMENT_CHANGED", QoL.ItemLevel_UpdatePlayer)
-	CharacterModelFrameRotateRightButton:ClearAllPoints()
-	CharacterModelFrameRotateRightButton:SetPoint("BOTTOMLEFT", CharacterFrameTab1, "TOPLEFT", 0, 2)
+	EventUtil.ContinueOnAddOnLoaded("Blizzard_UIPanels_Game", function()
+		CharacterFrame:HookScript("OnShow", QoL.ItemLevel_UpdatePlayer)
+		local function refreshPlayer()
+			if CharacterFrame:IsShown() then QoL:ItemLevel_UpdatePlayer() end
+		end
+		Core:RegisterEvent("PLAYER_EQUIPMENT_CHANGED", refreshPlayer)
+		Core:RegisterEvent("ITEM_DATA_LOAD_RESULT", refreshPlayer)
+		refreshPlayer()
+		hooksecurefunc("MerchantFrameItem_UpdateQuality", QoL.ItemLevel_UpdateMerchant)
+		hooksecurefunc("TradeFrame_UpdatePlayerItem", QoL.ItemLevel_UpdateTradePlayer)
+		hooksecurefunc("TradeFrame_UpdateTargetItem", QoL.ItemLevel_UpdateTradeTarget)
+	end)
 
-	-- iLvl on InspectFrame
-	Core:RegisterEvent("INSPECT_READY", QoL.ItemLevel_UpdateInspect)
+	EventUtil.ContinueOnAddOnLoaded("Blizzard_InspectUI", function()
+		QoL.InspectILvl = Core.CreateFS(InspectPaperDollFrame, 15)
+		QoL.InspectILvl:ClearAllPoints()
+		QoL.InspectILvl:SetPoint("TOP", InspectLevelText, "BOTTOM", 0, -4)
+		InspectFrame:HookScript("OnShow", UpdateInspect)
+		Core:RegisterEvent("INSPECT_READY", function(_, guid)
+			if not issecretvalue(guid) and InspectFrame.unit and scrubsecretvalues(UnitGUID(InspectFrame.unit)) == guid then UpdateInspect() end
+		end)
+		Core:RegisterEvent("UNIT_INVENTORY_CHANGED", function(_, unit)
+			if not hasanysecretvalues(unit, InspectFrame.unit) and unit == InspectFrame.unit then UpdateInspect() end
+		end)
+		Core:RegisterEvent("ITEM_DATA_LOAD_RESULT", UpdateInspect)
+		UpdateInspect()
+	end)
 
-	-- iLvl on FlyoutButtons
-	-- hooksecurefunc("EquipmentFlyout_UpdateItems", function()
-	-- 	for _, button in pairs(EquipmentFlyoutFrame.buttons) do
-	-- 		if button:IsShown() then
-	-- 			QoL.ItemLevel_FlyoutSetup(button)
-	-- 		end
-	-- 	end
-	-- end)
-
-	-- Update item quality
-	QoL.QualityUpdater = CreateFrame("Frame")
-	QoL.QualityUpdater:Hide()
-	QoL.QualityUpdater:SetScript("OnUpdate", QoL.RefreshButtonInfo)
-
-	-- iLvl on MerchantFrame
-	hooksecurefunc("MerchantFrameItem_UpdateQuality", QoL.ItemLevel_UpdateMerchant)
-
-	-- iLvl on TradeFrame
-	hooksecurefunc("TradeFrame_UpdatePlayerItem", QoL.ItemLevel_UpdateTradePlayer)
-	hooksecurefunc("TradeFrame_UpdateTargetItem", QoL.ItemLevel_UpdateTradeTarget)
 end
 
 QoL:RegisterQoL("GearInfo", QoL.ShowItemLevel)

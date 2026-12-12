@@ -35,18 +35,22 @@ end
 
 function Tooltip:GetUnit()
 	local _, unit = self:GetUnit()
-	if not unit then
-		local mFocus = Tooltip:GetMouseFocus()
-		unit = mFocus and (mFocus.unit or (mFocus.GetAttribute and mFocus:GetAttribute("unit")))
-	end
 	return unit
+end
+
+function Tooltip:RegisterDataCallback(frame, kind, callback)
+	TooltipDataProcessor.AddTooltipPostCall(kind, function(tip, data)
+		if tip ~= frame or tip:IsForbidden() or issecretvalue(data) or not canaccesstable(data) then return end
+		if tip:GetPrimaryTooltipData() ~= data or hasanysecretvalues(data.type, data.id, data.guid, data.hyperlink) then return end
+		callback(tip, data)
+	end)
 end
 
 function Tooltip:HideLines()
     for i = 3, self:NumLines() do
         local tiptext = _G["GameTooltipTextLeft" .. i]
         local linetext = tiptext:GetText()
-        if linetext then
+        if not issecretvalue(linetext) and linetext then
             if linetext == PVP then
                 tiptext:SetText("")
                 tiptext:Hide()
@@ -63,7 +67,7 @@ function Tooltip:GetLevelLine()
 	for i = 2, self:NumLines() do
 		local tiptext = _G["GameTooltipTextLeft"..i]
 		local linetext = tiptext:GetText()
-		if linetext and strfind(linetext, LEVEL) then
+		if not issecretvalue(linetext) and linetext and strfind(linetext, LEVEL) then
 			return tiptext
 		end
 	end
@@ -80,7 +84,7 @@ end
 function Tooltip:OnTooltipCleared()
 	if self:IsForbidden() then return end
 
-	if self.factionFrame and self.factionFrame:GetAlpha() ~= 0 then
+	if self.factionFrame then
 		self.factionFrame:SetAlpha(0)
 	end
 
@@ -116,7 +120,7 @@ function Tooltip:OnTooltipSetUnit()
 	Tooltip.HideLines(self)
 
 	local unit = Tooltip.GetUnit(self)
-	if not unit or not UnitExists(unit) then return end
+	if issecretvalue(unit) or not unit or C_Secrets.ShouldUnitIdentityBeSecret(unit) or not UnitExists(unit) then return end
 
 	local isShiftKeyDown = IsShiftKeyDown()
 	local isPlayer = UnitIsPlayer(unit)
@@ -124,6 +128,7 @@ function Tooltip:OnTooltipSetUnit()
 		local name, realm = UnitName(unit)
 		local relationship = UnitRealmRelationship(unit)
 
+		if hasanysecretvalues(name, realm, relationship) or not name then return end
 		if realm and realm ~= "" then
 			if isShiftKeyDown or not Config.DB["Tooltips"]["HideRealm"] then
 				name = name.."-"..realm
@@ -134,7 +139,7 @@ function Tooltip:OnTooltipSetUnit()
 			end
 		end
 
-		local status = (UnitIsAFK(unit) and AFK) or (UnitIsDND(unit) and DND) or (not UnitIsConnected(unit) and PLAYER_OFFLINE)
+		local status = (scrubsecretvalues(UnitIsAFK(unit)) and AFK) or (scrubsecretvalues(UnitIsDND(unit)) and DND) or (not UnitIsConnected(unit) and PLAYER_OFFLINE)
 		if status then
 			status = format(" |cffffcc00[%s]|r", status)
 		end
@@ -142,7 +147,7 @@ function Tooltip:OnTooltipSetUnit()
 
 		local guildName, rank, rankIndex, guildRealm = GetGuildInfo(unit)
 		local hasText = GameTooltipTextLeft2:GetText()
-		if guildName and hasText then
+		if not hasanysecretvalues(guildName, rank, rankIndex, guildRealm, hasText) and guildName and hasText then
 			local myGuild, _, _, myGuildRealm = GetGuildInfo("player")
 			if IsInGuild() and guildName == myGuild and guildRealm == myGuildRealm then
 				GameTooltipTextLeft2:SetTextColor(.25, 1, .25)
@@ -166,8 +171,9 @@ function Tooltip:OnTooltipSetUnit()
 	local r, g, b = Core.UnitColor(unit)
 	local hexColor = Core.HexRGB(r, g, b)
 	local text = GameTooltipTextLeft1:GetText()
-	if text then
+	if not issecretvalue(text) and text then
 		local ricon = GetRaidTargetIndex(unit)
+		ricon = scrubsecretvalues(ricon)
 		if ricon and ricon > 8 then ricon = nil end
 		ricon = ricon and ICON_LIST[ricon].."18|t " or ""
 		GameTooltipTextLeft1:SetFormattedText(("%s%s%s"), ricon, hexColor, text)
@@ -176,7 +182,7 @@ function Tooltip:OnTooltipSetUnit()
 	local alive = not UnitIsDeadOrGhost(unit)
 	local level = UnitLevel(unit)
 
-	if level then
+	if not issecretvalue(level) and level then
 		local boss
 		if level == -1 then boss = "|cffff0000??|r" end
 
@@ -194,8 +200,9 @@ function Tooltip:OnTooltipSetUnit()
 		end
 	end
 
-	if UnitExists(unit.."target") then
+	if UnitExists(unit.."target") and not C_Secrets.ShouldUnitIdentityBeSecret(unit.."target") and not C_Secrets.ShouldUnitComparisonBeSecret(unit.."target", "player") then
 		local tarRicon = GetRaidTargetIndex(unit.."target")
+		tarRicon = scrubsecretvalues(tarRicon)
 		if tarRicon and tarRicon > 8 then tarRicon = nil end
 		local tar = format("%s%s", (tarRicon and ICON_LIST[tarRicon].."10|t") or "", Tooltip:GetTarget(unit.."target"))
 		self:AddLine(TARGET..": "..tar)
@@ -217,26 +224,37 @@ function Tooltip:OnTooltipSetUnit()
 end
 
 function Tooltip:StatusBar_OnValueChanged(value)
-	if self:IsForbidden() or not value then return end
+	if self:IsForbidden() then return end
 	local min, max = self:GetMinMaxValues()
+	if hasanysecretvalues(value, min, max) or value == nil then
+		if self.text then self.text:SetText("") end
+		return
+	end
 	if (value < min) or (value > max) then return end
 
 	if not self.text then
 		self.text = Core.CreateFS(self, 12, "")
 	end
 
-	if value > 0 and max == 1 then
-		self.text:SetFormattedText("%d%%", value*100)
-		self:SetStatusBarColor(.6, .6, .6) -- Wintergrasp building
-	else
-		self.text:SetText(Core.Numb(value).." | "..Core.Numb(max))
+	local tip = self:GetParent()
+	local data = tip:GetPrimaryTooltipData()
+	if not issecretvalue(data) and data and canaccesstable(data) and not hasanysecretvalues(data.type, data.guid) and data.type == Enum.TooltipDataType.Unit then
+		local _, unit = tip:GetUnit()
+		if not issecretvalue(unit) and unit then
+			local current, maximum = UnitHealth(unit), UnitHealthMax(unit)
+			if not hasanysecretvalues(current, maximum) then
+				self.text:SetText(Core.Numb(current).." | "..Core.Numb(maximum))
+				return
+			end
+		end
 	end
+	self.text:SetFormattedText("%d%%", value * 100)
 end
 
 function Tooltip:ReskinStatusBar()
 	self.StatusBar:ClearAllPoints()
-	self.StatusBar:SetPoint("BOTTOMLEFT", self.__border, "TOPLEFT", Config.PixelMultiplexer, 3)
-	self.StatusBar:SetPoint("BOTTOMRIGHT", self.__border, "TOPRIGHT", -Config.PixelMultiplexer, 3)
+	self.StatusBar:SetPoint("BOTTOMLEFT", self.bg, "TOPLEFT", Config.PixelMultiplexer, 3)
+	self.StatusBar:SetPoint("BOTTOMRIGHT", self.bg, "TOPRIGHT", -Config.PixelMultiplexer, 3)
 	self.StatusBar:SetStatusBarTexture(DB.StatusBarTexture2)
 	self.StatusBar:SetHeight(5)
 	Core.SetBD(self.StatusBar)
@@ -293,7 +311,9 @@ end
 
 -- Fix comparison error on cursor
 function Tooltip:GameTooltip_ComparisonFix(anchorFrame, shoppingTooltip1, shoppingTooltip2, _, secondaryItemShown)
+	if shoppingTooltip1:GetNumPoints() < 2 then return end
 	local point = shoppingTooltip1:GetPoint(2)
+	if issecretvalue(point) then return end
 	if secondaryItemShown then
 		if point == "TOP" then
 			shoppingTooltip1:ClearAllPoints()
@@ -338,17 +358,15 @@ function Tooltip:ReskinTooltip()
 
 		self.tipStyled = true
 	end
+end
 
-	Core.SetBorderColor(self.bg)
-	if Config.DB["Tooltips"]["ItemQuality"] and self.GetItem then
-		local _, item = self:GetItem()
-		if item then
-			local quality = select(3, C_Item.GetItemInfo(item))
-			local color = DB.QualityColors[quality or 1]
-			if color then
-				self.bg:SetBackdropBorderColor(color.r, color.g, color.b)
-			end
-		end
+local function UpdateItemBorder(tip, data)
+	if not tip.tipStyled then Tooltip.ReskinTooltip(tip) end
+	Core.SetBorderColor(tip.bg)
+	if Config.DB.Tooltips.ItemQuality and data.id then
+		local quality = select(3, C_Item.GetItemInfo(data.id))
+		local color = DB.QualityColors[quality]
+		if color then tip.bg:SetBackdropBorderColor(color.r, color.g, color.b) end
 	end
 end
 
@@ -372,8 +390,9 @@ function Tooltip:SetupTooltipFonts()
 	end
 	if GameTooltip.hasMoney then
 		for i = 1, GameTooltip.numMoneyFrames do
-			TooltipSetFont(_G["GameTooltipMoneyFrame"..i.."PrefixText"], textSize)
-			TooltipSetFont(_G["GameTooltipMoneyFrame"..i.."SuffixText"], textSize)
+			local money = _G["GameTooltipMoneyFrame"..i]
+			TooltipSetFont(money.PrefixText, textSize)
+			TooltipSetFont(money.SuffixText, textSize)
 		end
 	end
 
@@ -391,7 +410,7 @@ function Tooltip:FixRecipeItemNameWidth()
 	local name = self:GetName()
 	for i = 1, self:NumLines() do
 		local line = _G[name.."TextLeft"..i]
-		if line:GetHeight() > 40 then
+		if line and not issecretvalue(line:GetText()) and not hasanysecretvalues(line:GetHeight(), line:GetWidth()) and line:GetHeight() > 40 then
 			line:SetWidth(line:GetWidth() + 1)
 		end
 	end
@@ -404,18 +423,27 @@ function Tooltip:ResetUnit(btn)
 end
 
 function Tooltip:OnLogin()
-	GameTooltip.StatusBar = GameTooltipStatusBar
 	GameTooltip:HookScript("OnTooltipCleared", Tooltip.OnTooltipCleared)
-	GameTooltip:HookScript("OnTooltipSetUnit", Tooltip.OnTooltipSetUnit)
-	GameTooltip.StatusBar:SetScript("OnValueChanged", Tooltip.StatusBar_OnValueChanged)
+	Tooltip:RegisterDataCallback(GameTooltip, Enum.TooltipDataType.Unit, Tooltip.OnTooltipSetUnit)
+	GameTooltip.StatusBar:HookScript("OnValueChanged", Tooltip.StatusBar_OnValueChanged)
 	hooksecurefunc("GameTooltip_ShowStatusBar", Tooltip.GameTooltip_ShowStatusBar)
 	hooksecurefunc("GameTooltip_ShowProgressBar", Tooltip.GameTooltip_ShowProgressBar)
 	hooksecurefunc("GameTooltip_SetDefaultAnchor", Tooltip.GameTooltip_SetDefaultAnchor)
-	hooksecurefunc("GameTooltip_AnchorComparisonTooltips", Tooltip.GameTooltip_ComparisonFix)
+	hooksecurefunc(TooltipComparisonManager, "AnchorShoppingTooltips", function(manager, primary, secondary)
+		if primary and not manager.anchorFrame:IsForbidden() then
+			Tooltip.GameTooltip_ComparisonFix(manager.tooltip, manager.anchorFrame, manager.tooltip.shoppingTooltips[1], manager.tooltip.shoppingTooltips[2], nil, secondary)
+		end
+	end)
+	for _, tip in ipairs({GameTooltip, ItemRefTooltip, ShoppingTooltip1, ShoppingTooltip2, ItemRefShoppingTooltip1, ItemRefShoppingTooltip2, EmbeddedItemTooltip}) do
+		Tooltip:RegisterDataCallback(tip, Enum.TooltipDataType.Item, UpdateItemBorder)
+		tip:HookScript("OnTooltipCleared", function(frame)
+			if not frame:IsForbidden() and frame.tipStyled then Core.SetBorderColor(frame.bg) end
+		end)
+	end
 	Tooltip:SetupTooltipFonts()
-	GameTooltip:HookScript("OnTooltipSetItem", Tooltip.FixRecipeItemNameWidth)
-	ItemRefTooltip:HookScript("OnTooltipSetItem", Tooltip.FixRecipeItemNameWidth)
-	EmbeddedItemTooltip:HookScript("OnTooltipSetItem", Tooltip.FixRecipeItemNameWidth)
+	Tooltip:RegisterDataCallback(GameTooltip, Enum.TooltipDataType.Item, Tooltip.FixRecipeItemNameWidth)
+	Tooltip:RegisterDataCallback(ItemRefTooltip, Enum.TooltipDataType.Item, Tooltip.FixRecipeItemNameWidth)
+	Tooltip:RegisterDataCallback(EmbeddedItemTooltip, Enum.TooltipDataType.Item, Tooltip.FixRecipeItemNameWidth)
 
 	-- Elements
 	Tooltip:ReskinTooltipIcons()
@@ -425,17 +453,9 @@ function Tooltip:OnLogin()
 end
 
 -- Tooltip Skin Registration
-local tipTable = {}
 function Tooltip:RegisterTooltips(addon, func)
-	tipTable[addon] = func
+	EventUtil.ContinueOnAddOnLoaded(addon, func)
 end
-local function addonStyled(_, addon)
-	if tipTable[addon] then
-		tipTable[addon]()
-		tipTable[addon] = nil
-	end
-end
-Core:RegisterEvent("ADDON_LOADED", addonStyled)
 
 Tooltip:RegisterTooltips("LauringUI", function()
 	local tooltips = {
@@ -452,7 +472,7 @@ Tooltip:RegisterTooltips("LauringUI", function()
 		ShoppingTooltip2,
 		AutoCompleteBox,
 		FriendsTooltip,
-		GeneralDockManagerOverflowBuTooltiponList,
+		GeneralDockManagerOverflowButtonList,
 		NamePlateTooltip,
 		WorldMapTooltip,
 		IMECandidatesFrame,
@@ -462,7 +482,7 @@ Tooltip:RegisterTooltips("LauringUI", function()
 		f:HookScript("OnShow", Tooltip.ReskinTooltip)
 	end
 
-	Core.ReskinClose(ItemRefCloseButton)
+	Core.ReskinClose(ItemRefTooltip.CloseButton)
 
 	if SettingsTooltip then
 		Tooltip.ReskinTooltip(SettingsTooltip)
@@ -516,8 +536,8 @@ Tooltip:RegisterTooltips("Blizzard_DebugTools", function()
 	FrameStackTooltip:SetScale(UIParent:GetScale())
 end)
 
-Tooltip:RegisterTooltips("Blizzard_EvenTooltiprace", function()
-	Tooltip.ReskinTooltip(EvenTooltipraceTooltip)
+Tooltip:RegisterTooltips("Blizzard_EventTrace", function()
+	Tooltip.ReskinTooltip(EventTraceTooltip)
 end)
 
 Tooltip:RegisterTooltips("Blizzard_LookingForGroupUI", function()

@@ -14,14 +14,14 @@ function Tooltip:ScanTargets()
 	if not IsInGroup() then return end
 
 	local _, unit = self:GetUnit()
-	if not UnitExists(unit) then return end
+	if issecretvalue(unit) or not unit or C_Secrets.ShouldUnitIdentityBeSecret(unit) or not UnitExists(unit) then return end
 
 	wipe(targetTable)
 
 	local isInRaid = IsInRaid()
 	for i = 1, GetNumGroupMembers() do
 		local member = (isInRaid and "raid"..i or "party"..i)
-		if UnitIsUnit(unit, member.."target") and not UnitIsUnit("player", member) and not UnitIsDeadOrGhost(member) then
+		if not C_Secrets.ShouldUnitIdentityBeSecret(member) and scrubsecretvalues(UnitIsUnit(unit, member.."target")) and scrubsecretvalues(UnitIsUnit("player", member)) == false and not UnitIsDeadOrGhost(member) then
 			local color = Core.HexRGB(Core.UnitColor(member))
 			local name = color..UnitName(member).."|r"
 			tinsert(targetTable, name)
@@ -34,5 +34,5 @@ function Tooltip:ScanTargets()
 end
 
 function Tooltip:TargetedInfo()
-	GameTooltip:HookScript("OnTooltipSetUnit", Tooltip.ScanTargets)
+	Tooltip:RegisterDataCallback(GameTooltip, Enum.TooltipDataType.Unit, Tooltip.ScanTargets)
 end

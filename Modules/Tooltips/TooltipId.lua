@@ -4,8 +4,6 @@ local Tooltip = Core:GetModule("Tooltips")
 
 
 local strmatch, format, tonumber, select, strfind = string.match, string.format, tonumber, select, string.find
-local UnitAura, GetUnitName = UnitAura, GetUnitName
-local GetCurrencyListInfo = GetCurrencyListInfo
 local BAGSLOT, BANK = BAGSLOT, BANK
 local SELL_PRICE_TEXT = format("|cffffffff%s%s%%s|r", SELL_PRICE, HEADER_COLON)
 local ITEM_LEVEL_STR = gsub(ITEM_LEVEL_PLUS, "%+", "")
@@ -59,7 +57,7 @@ function Tooltip:AddLineForID(id, linkType, noadd)
 		local line = _G[self:GetName().."TextLeft"..i]
 		if not line then break end
 		local text = line:GetText()
-		if text and text == linkType then return end
+		if not issecretvalue(text) and text == linkType then return end
 	end
 
 	if linkType == types.item then
@@ -87,10 +85,11 @@ function Tooltip:AddLineForID(id, linkType, noadd)
 end
 
 function Tooltip:SetHyperLinkID(link)
+	if self:IsForbidden() or issecretvalue(link) then return end
 	local linkType, id = strmatch(link, "^(%a+):(%d+)")
 	if not linkType or not id then return end
 
-	if linkType == "spell" or linkType == "enchant" or linkType == "trade" then
+	if linkType == "enchant" or linkType == "trade" then
 		Tooltip.AddLineForID(self, id, types.spell)
 	elseif linkType == "talent" then
 		Tooltip.AddLineForID(self, id, types.talent, true)
@@ -98,71 +97,37 @@ function Tooltip:SetHyperLinkID(link)
 		Tooltip.AddLineForID(self, id, types.quest)
 	elseif linkType == "achievement" then
 		Tooltip.AddLineForID(self, id, types.achievement)
-	elseif linkType == "item" then
-		Tooltip.AddLineForID(self, id, types.item)
-	elseif linkType == "currency" then
-		Tooltip.AddLineForID(self, id, types.currency)
-	end
-end
-
-function Tooltip:SetItemID()
-	local link = select(2, self:GetItem())
-	if link then
-		local id = strmatch(link, "item:(%d+):")
-		local keystone = strmatch(link, "|Hkeystone:([0-9]+):")
-		if keystone then id = tonumber(keystone) end
-		if id then
-			Tooltip.AddLineForID(self, id, types.item)
-		end
-	end
-end
-
-function Tooltip:UpdateSpellCaster(...)
-	local unitCaster = select(7, UnitAura(...))
-	if unitCaster then
-		local name = GetUnitName(unitCaster, true)
-		local hexColor = Core.HexRGB(Core.UnitColor(unitCaster))
-		self:AddDoubleLine(L["From"]..":", hexColor..name)
-		self:Show()
 	end
 end
 
 function Tooltip:SetupTooltipID()
-	-- Update all
 	hooksecurefunc(GameTooltip, "SetHyperlink", Tooltip.SetHyperLinkID)
 	hooksecurefunc(ItemRefTooltip, "SetHyperlink", Tooltip.SetHyperLinkID)
 
-	-- Spells
-	hooksecurefunc(GameTooltip, "SetUnitAura", function(self, ...)
-		local id = select(10, UnitAura(...))
-		if id then Tooltip.AddLineForID(self, id, types.spell) end
+	local function showID(tip, data)
+		if data.id then
+			local kind = data.type
+			local label = kind == Enum.TooltipDataType.Item and types.item
+				or kind == Enum.TooltipDataType.Currency and types.currency or types.spell
+			Tooltip.AddLineForID(tip, data.id, label)
+		end
+	end
+	for _, tip in ipairs({GameTooltip, ItemRefTooltip, ShoppingTooltip1, ShoppingTooltip2, ItemRefShoppingTooltip1, ItemRefShoppingTooltip2}) do
+		Tooltip:RegisterDataCallback(tip, Enum.TooltipDataType.Item, showID)
+	end
+	for _, tip in ipairs({GameTooltip, ItemRefTooltip}) do
+		Tooltip:RegisterDataCallback(tip, Enum.TooltipDataType.Spell, showID)
+		Tooltip:RegisterDataCallback(tip, Enum.TooltipDataType.Currency, showID)
+	end
+	Tooltip:RegisterDataCallback(GameTooltip, Enum.TooltipDataType.UnitAura, showID)
+	hooksecurefunc(GameTooltip, "SetUnitAura", function(tip, unit, index, filter)
+		if tip:IsForbidden() or hasanysecretvalues(unit, index, filter) or C_Secrets.ShouldAurasBeSecret() then return end
+		local aura = C_UnitAuras.GetAuraDataByIndex(unit, index, filter)
+		if issecretvalue(aura) or not aura or not canaccesstable(aura) then return end
+		local caster = scrubsecretvalues(aura.sourceUnit)
+		if caster and not C_Secrets.ShouldUnitIdentityBeSecret(caster) then
+			local name = GetUnitName(caster, true)
+			if name then tip:AddDoubleLine(L["From"]..":", Core.HexRGB(Core.UnitColor(caster))..name) end
+		end
 	end)
-	GameTooltip:HookScript("OnTooltipSetSpell", function(self)
-		local id = select(2, self:GetSpell())
-		if id then Tooltip.AddLineForID(self, id, types.spell) end
-	end)
-	hooksecurefunc("SetItemRef", function(link)
-		local id = tonumber(strmatch(link, "spell:(%d+)"))
-		if id then Tooltip.AddLineForID(ItemRefTooltip, id, types.spell) end
-	end)
-
-	-- Items
-	GameTooltip:HookScript("OnTooltipSetItem", Tooltip.SetItemID)
-	ItemRefTooltip:HookScript("OnTooltipSetItem", Tooltip.SetItemID)
-	ShoppingTooltip1:HookScript("OnTooltipSetItem", Tooltip.SetItemID)
-	ShoppingTooltip2:HookScript("OnTooltipSetItem", Tooltip.SetItemID)
-	ItemRefShoppingTooltip1:HookScript("OnTooltipSetItem", Tooltip.SetItemID)
-	ItemRefShoppingTooltip2:HookScript("OnTooltipSetItem", Tooltip.SetItemID)
-
-	-- Currencies
-	hooksecurefunc(GameTooltip, "SetCurrencyToken", function(self, index)
-		local id = select(12, GetCurrencyListInfo(index))
-		if id then Tooltip.AddLineForID(self, id, types.currency) end
-	end)
-	hooksecurefunc(GameTooltip, "SetCurrencyTokenByID", function(self, id)
-		if id then Tooltip.AddLineForID(self, id, types.currency) end
-	end)
-
-	-- Spell caster
-	hooksecurefunc(GameTooltip, "SetUnitAura", Tooltip.UpdateSpellCaster)
 end
