@@ -423,6 +423,7 @@ function Tooltip:ResetUnit(btn)
 end
 
 function Tooltip:OnLogin()
+	self:SetupTooltipSkins()
 	GameTooltip:HookScript("OnTooltipCleared", Tooltip.OnTooltipCleared)
 	Tooltip:RegisterDataCallback(GameTooltip, Enum.TooltipDataType.Unit, Tooltip.OnTooltipSetUnit)
 	GameTooltip.StatusBar:HookScript("OnValueChanged", Tooltip.StatusBar_OnValueChanged)
@@ -457,7 +458,7 @@ function Tooltip:RegisterTooltips(addon, func)
 	EventUtil.ContinueOnAddOnLoaded(addon, func)
 end
 
-Tooltip:RegisterTooltips("LauringUI", function()
+function Tooltip:SetupTooltipSkins()
 	local tooltips = {
 		ChatMenu,
 		EmoteMenu,
@@ -529,17 +530,16 @@ Tooltip:RegisterTooltips("LauringUI", function()
 			Tooltip.ReskinTooltip(AltoTooltip)
 		end
 	end)
-end)
+	self:RegisterTooltips("Blizzard_DebugTools", function()
+		Tooltip.ReskinTooltip(FrameStackTooltip)
+		FrameStackTooltip:SetScale(UIParent:GetScale())
+	end)
 
-Tooltip:RegisterTooltips("Blizzard_DebugTools", function()
-	Tooltip.ReskinTooltip(FrameStackTooltip)
-	FrameStackTooltip:SetScale(UIParent:GetScale())
-end)
+	self:RegisterTooltips("Blizzard_EventTrace", function()
+		Tooltip.ReskinTooltip(EventTraceTooltip)
+	end)
 
-Tooltip:RegisterTooltips("Blizzard_EventTrace", function()
-	Tooltip.ReskinTooltip(EventTraceTooltip)
-end)
-
-Tooltip:RegisterTooltips("Blizzard_LookingForGroupUI", function()
-	Tooltip.ReskinTooltip(LFGBrowseSearchEntryTooltip)
-end)
+	self:RegisterTooltips("Blizzard_LookingForGroupUI", function()
+		Tooltip.ReskinTooltip(LFGBrowseSearchEntryTooltip)
+	end)
+end

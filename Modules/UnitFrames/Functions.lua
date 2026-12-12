@@ -4,8 +4,6 @@ local Core, Config, L, DB = unpack(ns)
 local oUF = ns.oUF
 local UF = Core:RegisterModule("UnitFrames")
 
-local UnitFrame_OnEnter, UnitFrame_OnLeave = UnitFrame_OnEnter, UnitFrame_OnLeave
-
 UF.VariousTagIndex = {
 	[1] = "",
 	[2] = "currentpercent",
@@ -48,17 +46,32 @@ function UF.IsPartyOrRaid(frame)
     return frame.mystyle == "Party" or frame.mystyle == "Raid"
 end
 
-local function UF_OnEnter(frame)
-	if not frame.disableTooltip then
-		UnitFrame_OnEnter(frame)
+local function UpdateUnitTooltip(frame)
+	local unit = frame.__unit
+	if frame.disableTooltip or issecretvalue(unit) or type(unit) ~= "string" or not UnitExists(unit) or C_Secrets.ShouldUnitIdentityBeSecret(unit) then
+		frame.UpdateTooltip = nil
+		if GameTooltip:IsOwned(frame) then GameTooltip:Hide() end
+		return
 	end
+
+	GameTooltip_SetDefaultAnchor(GameTooltip, frame)
+	if GameTooltip:SetUnit(unit, frame.hideStatusOnTooltip) then
+		GameTooltip_AddBlankLineToTooltip(GameTooltip)
+		GameTooltip_AddInstructionLine(GameTooltip, UNIT_POPUP_RIGHT_CLICK)
+		frame.UpdateTooltip = UpdateUnitTooltip
+	else
+		frame.UpdateTooltip = nil
+	end
+end
+
+local function UF_OnEnter(frame)
+	UpdateUnitTooltip(frame)
 	frame.Highlight:Show()
 end
 
 local function UF_OnLeave(frame)
-	if not frame.disableTooltip then
-		UnitFrame_OnLeave(frame)
-	end
+	frame.UpdateTooltip = nil
+	if GameTooltip:IsOwned(frame) then GameTooltip:FadeOut() end
 	frame.Highlight:Hide()
 end
 

@@ -33,7 +33,12 @@ local function SetupMoneyString(money)
 	return str
 end
 
-function Tooltip:UpdateItemSellPrice()
+function Tooltip:UpdateItemSellPrice(data)
+	local lines = data.lines
+	if issecretvalue(lines) or not lines or not canaccesstable(lines) then return end
+	for _, line in ipairs(lines) do
+		if issecretvalue(line) or not canaccesstable(line) or issecretvalue(line.type) or line.type == Enum.TooltipDataLineType.SellPrice then return end
+	end
 	local frame = Tooltip:GetMouseFocus()
 	if not frame then return end
 	if frame:IsForbidden() then return end -- Forbidden on blizz store
@@ -41,10 +46,10 @@ function Tooltip:UpdateItemSellPrice()
 	local name = frame:GetName()
 	if frame.showSellPrice or frame.objectType or name and (strfind(name, "TradeSkill") or strfind(name, "Character")) then
 		local link = select(2, self:GetItem())
-		if link then
+		if not issecretvalue(link) and link then
 			local price = select(11, C_Item.GetItemInfo(link))
 			if price and price > 0 then
-				local cost = (tonumber(frame.count) or 1) * price
+				local cost = (tonumber(scrubsecretvalues(frame.count)) or 1) * price
 				self:AddLine(format(SELL_PRICE_TEXT, SetupMoneyString(cost)))
 			end
 		end
@@ -52,7 +57,7 @@ function Tooltip:UpdateItemSellPrice()
 	end
 end
 
-function Tooltip:AddLineForID(id, linkType, noadd)
+function Tooltip:AddLineForID(id, linkType, noadd, data)
 	for i = 1, self:NumLines() do
 		local line = _G[self:GetName().."TextLeft"..i]
 		if not line then break end
@@ -61,7 +66,7 @@ function Tooltip:AddLineForID(id, linkType, noadd)
 	end
 
 	if linkType == types.item then
-		Tooltip.UpdateItemSellPrice(self)
+		Tooltip.UpdateItemSellPrice(self, data)
 	end
 
 	if not noadd then self:AddLine(" ") end
@@ -109,7 +114,7 @@ function Tooltip:SetupTooltipID()
 			local kind = data.type
 			local label = kind == Enum.TooltipDataType.Item and types.item
 				or kind == Enum.TooltipDataType.Currency and types.currency or types.spell
-			Tooltip.AddLineForID(tip, data.id, label)
+			Tooltip.AddLineForID(tip, data.id, label, nil, data)
 		end
 	end
 	for _, tip in ipairs({GameTooltip, ItemRefTooltip, ShoppingTooltip1, ShoppingTooltip2, ItemRefShoppingTooltip1, ItemRefShoppingTooltip2}) do
@@ -119,7 +124,6 @@ function Tooltip:SetupTooltipID()
 		Tooltip:RegisterDataCallback(tip, Enum.TooltipDataType.Spell, showID)
 		Tooltip:RegisterDataCallback(tip, Enum.TooltipDataType.Currency, showID)
 	end
-	Tooltip:RegisterDataCallback(GameTooltip, Enum.TooltipDataType.UnitAura, showID)
 	hooksecurefunc(GameTooltip, "SetUnitAura", function(tip, unit, index, filter)
 		if tip:IsForbidden() or hasanysecretvalues(unit, index, filter) or C_Secrets.ShouldAurasBeSecret() then return end
 		local aura = C_UnitAuras.GetAuraDataByIndex(unit, index, filter)
