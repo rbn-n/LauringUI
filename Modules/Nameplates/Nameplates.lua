@@ -647,6 +647,8 @@ end
 
 function Nameplates:Create()
 	self.mystyle = "Nameplate"
+	-- oUF initially anchors both corners to the Blizzard nameplate.
+	self:ClearAllPoints()
 	self:SetSize(Config.DB["Nameplates"]["PlateWidth"], Config.DB["Nameplates"]["PlateHeight"])
 	self:SetPoint("CENTER")
 	self:SetScale(LauringUIAccountDB["UIScale"])
@@ -880,6 +882,7 @@ function Nameplates:OnUnitFactionChanged(unit)
 	local unitFrame = nameplate and nameplate.unitFrame
 	if platesList[unitFrame] then
 		Nameplates.RefreshPlateType(unitFrame, unit)
+		Nameplates.UpdateColor(unitFrame, nil, unit)
 	end
 end
 
@@ -989,6 +992,7 @@ local function OnPlateAdded(frame, event, unit)
 	frame.unitGUID = scrubsecretvalues(UnitGUID(unit))
 	frame.npcID = Core.GetNPCID(frame.unitGUID)
 	frame.isPlayer = UnitIsPlayer(unit)
+	Nameplates.UpdateMouseoverShown(frame)
 	local previousType = frame.previousType
 	Nameplates.RefreshPlateType(frame, unit)
 	if previousType == frame.plateType and not frame.refreshOnAdd then Nameplates.UpdateAuras(frame) end
@@ -1024,7 +1028,15 @@ local function OnPlateRemoved(frame)
 	frame.npcID = nil
 	frame.isPlayer = nil
 	frame.TargetIndicator:Hide()
+	frame.ThreatIndicator:Hide()
+	frame.HighlightIndicator:Hide()
 	frame.HighlightUpdater:Hide()
+	frame.tarName:Hide()
+	if frame.questIcon then
+		frame.questIcon:Hide()
+		frame.questCount:SetText("")
+	end
+	if frame.ClassifyIndicator then frame.ClassifyIndicator:Hide() end
 	frame.tarBy:SetText("")
 	frame.tarByTex:Hide()
 end
