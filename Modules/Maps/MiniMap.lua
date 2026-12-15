@@ -7,11 +7,6 @@ local pairs = pairs
 local UIFrameFadeOut, UIFrameFadeIn = UIFrameFadeOut, UIFrameFadeIn
 local C_Timer_After = C_Timer.After
 
-local MiniMapTracking, MiniMapTrackingBackground, MiniMapTrackingButtonBorder, MiniMapTrackingIcon, MiniMapTrackingIconOverlay = MiniMapTracking, MiniMapTrackingBackground, MiniMapTrackingButtonBorder, MiniMapTrackingIcon, MiniMapTrackingIconOverlay
-local MiniMapTrackingButton, MiniMapLFGFrame, MiniMapLFGFrameBorder, MiniMapInstanceDifficulty, GuildInstanceDifficulty, Minimap_OnClick = MiniMapTrackingButton, MiniMapLFGFrame, MiniMapLFGFrameBorder, MiniMapInstanceDifficulty, GuildInstanceDifficulty, Minimap_OnClick
-local MiniMapBattlefieldFrame, MAX_BATTLEFIELD_QUEUES = MiniMapBattlefieldFrame, MAX_BATTLEFIELD_QUEUES
-local MiniMapMailFrame = MiniMapMailFrame
-
 function module:CombatPulse()
 	if not Config.DB["Minimap"]["Enable"] then return end
 	if not Config.DB["Minimap"]["ShowCombatPulse"] then return end
@@ -72,48 +67,19 @@ end
 
 function module:ShowCalendar()
 	if not Config.DB["Minimap"]["Enable"] then return end
-	if not Config.DB["Minimap"]["ShowCalendar"] then return end
-
-	GameTimeFrame:Hide()
-
-	local date = CreateFrame("Button", nil, Minimap)
-	date:SetPoint("RIGHT", MiniMapTrackingButton, "TOPRIGHT", 0, 2)
-	date:SetSize(25, 25)
-	date.Text = Core.CreateFS(date, 16, "", "BOTTOMRIGHT")
-	date.Text:SetPoint("CENTER", 1, 0)
-
-	date:SetScript("OnClick", function()
-		if not InCombatLockdown() then
-			if ToggleCalendar then
-				ToggleCalendar()
-			end
-		end
-	end)
-
-	local function updateDate()
-		local d = C_DateAndTime.GetCurrentCalendarTime().monthDay
-		date.Text:SetText(d)
-	end
-
-	date:RegisterEvent("CALENDAR_UPDATE_EVENT_LIST")
-	date:RegisterEvent("CALENDAR_UPDATE_PENDING_INVITES")
-	date:RegisterEvent("PLAYER_ENTERING_WORLD")
-	date:SetScript("OnEvent", updateDate)
+	GameTimeFrame:SetShown(Config.DB["Minimap"]["ShowCalendar"])
 end
 
 function module:HandleTracking()
-	Minimap:SetScript("OnMouseUp", function(_, btn)
-		if btn == "RightButton" then
-			local trackingButton = _G.MiniMapTrackingButton
-            if trackingButton and trackingButton:IsShown() then
-                trackingButton:Click()
-            end
-		elseif btn == "MiddleButton" then
-			if ToggleCalendar then
-				ToggleCalendar()
-			end
+	local nativeMouseUp = Minimap:GetScript("OnMouseUp")
+	Minimap:SetScript("OnMouseUp", function(map, button, ...)
+		if button == "RightButton" then
+			local tracking = MinimapCluster.Tracking.Button
+			if tracking:IsVisible() and tracking:IsEnabled() then tracking:SetMenuOpen(not tracking:IsMenuOpen()) end
+		elseif button == "MiddleButton" then
+			if GameTimeFrame:IsEnabled() and not InCombatLockdown() then ToggleCalendar() end
 		else
-			Minimap_OnClick(Minimap)
+			nativeMouseUp(map, button, ...)
 		end
 	end)
 end
@@ -179,31 +145,11 @@ function module:EasyVolume()
 	Minimap:SetScript("OnMouseWheel", module.OnMouseWheel)
 end
 
-function module:HideDefaultFrames()
-	local frames = {
-		"MinimapBorderTop",
-		"MinimapNorthTag",
-		"MinimapBorder",
-		"MinimapZoneTextButton",
-		"MinimapZoomOut",
-		"MinimapZoomIn",
-		"MiniMapWorldMapButton",
-		"MiniMapMailBorder",
-		"MinimapToggleButton",
-		"GameTimeFrame",
-	}
-
-	for _, v in pairs(frames) do
-		local frame = _G[v]
-		if frame then
-			Core.HideObject(_G[v])
-		end
-	end
-
-	MinimapCluster:EnableMouse(false)
-	Core:KillEditMode(MinimapCluster)
-	MinimapCluster:SetAllPoints(Minimap)
-	MinimapCluster.BorderTop:Hide()
+local function applyMapAppearance()
+	Minimap:SetMaskTexture("Interface\\Buttons\\WHITE8X8")
+	MinimapCompassTexture:Hide()
+	MinimapCompassTextureUnderlay:Hide()
+	module:UpdateMinimapScale()
 end
 
 function module:RecycleBin()
@@ -230,8 +176,8 @@ function module:RecycleBin()
 	end
 
 	local button = CreateFrame("Button", "RecycleBinToggleButton", Minimap)
-	button:SetSize(MiniMapTrackingButton:GetSize())
-	button:SetPoint("RIGHT", MiniMapTracking, "LEFT", 10, 0)
+	button:SetSize(MinimapCluster.Tracking.Button:GetSize())
+	button:SetPoint("BOTTOMRIGHT", Minimap, -3, 0)
 	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	button.Icon = button:CreateTexture(nil, "ARTWORK")
 	button.Icon:SetAllPoints()
@@ -284,23 +230,22 @@ function module:RecycleBin()
 		end
 	end
 
-	local isGoodLookingIcon = {}
-
 	local iconsPerRow = 10
 	local rowMult = iconsPerRow/2 - 1
 	local currentIndex, pendingTime, timeThreshold = 0, 5, 12
-	local buttons, numMinimapChildren = {}, 0
+	local buttons, collected = {}, {}
 	local removedTextures = {
 		[136430] = true,
 		[136467] = true,
 	}
 
-	local function ReskinMinimapButton(child, name)
+	local function ReskinMinimapButton(child)
 		for j = 1, child:GetNumRegions() do
 			local region = select(j, child:GetRegions())
 			if region:IsObjectType("Texture") then
-				local texture = region:GetTexture() or ""
-				if removedTextures[texture] or strfind(texture, "Interface\\CharacterFrame") or strfind(texture, "Interface\\Minimap") then
+				local texture = region:GetTexture()
+				if not issecretvalue(texture) and (removedTextures[texture] or type(texture) == "string" and
+					(strfind(texture, "Interface\\CharacterFrame", 1, true) or strfind(texture, "Interface\\Minimap", 1, true))) then
 					region:SetTexture(nil)
 					region:Hide() -- hide CircleMask
 				end
@@ -308,70 +253,44 @@ function module:RecycleBin()
 					region:ClearAllPoints()
 					region:SetAllPoints()
 				end
-				if not isGoodLookingIcon[name] then
-					region:SetTexCoord(unpack(DB.TexCoord))
-				end
+				region:SetTexCoord(unpack(DB.TexCoord))
 			end
-			child:SetSize(34, 34)
-			Core.CreateSD(child, 3, 3)
 		end
+		child:SetSize(34, 34)
+		Core.CreateSD(child, 3)
 
+		child:SetParent(bin)
+		if child:HasScript("OnDragStop") then child:SetScript("OnDragStop", nil) end
+		if child:HasScript("OnDragStart") then child:SetScript("OnDragStart", nil) end
+		if child:HasScript("OnClick") then child:HookScript("OnClick", clickFunc) end
+
+		local highlight
+		if child:IsObjectType("Button") then
+			child:SetHighlightTexture(DB.BackgroundTexture)
+			highlight = child:GetHighlightTexture()
+		else
+			highlight = child:CreateTexture(nil, "HIGHLIGHT")
+			highlight:SetAllPoints()
+		end
+		highlight:SetColorTexture(1, 1, 1, .25)
+		collected[child] = true
 		tinsert(buttons, child)
 	end
 
-	local function KillMinimapButtons()
-		for _, child in pairs(buttons) do
-			if not child.styled then
-				child:SetParent(bin)
-				if child:HasScript("OnDragStop") then child:SetScript("OnDragStop", nil) end
-				if child:HasScript("OnDragStart") then child:SetScript("OnDragStart", nil) end
-				if child:HasScript("OnClick") then child:HookScript("OnClick", clickFunc) end
-
-				if child:IsObjectType("Button") then
-					child:SetHighlightTexture(DB.BackgroundTexture) -- prevent nil function
-					child:GetHighlightTexture():SetColorTexture(1, 1, 1, .25)
-				elseif child:IsObjectType("Frame") then
-					child.highlight = child:CreateTexture(nil, "HIGHLIGHT")
-					child.highlight:SetAllPoints()
-					child.highlight:SetColorTexture(1, 1, 1, .25)
-				end
-
-				-- Naughty Addons
-				local name = child:GetName()
-				if name == "DBMMinimapButton" then
-					child:SetScript("OnMouseDown", nil)
-					child:SetScript("OnMouseUp", nil)
-				elseif name == "BagSync_MinimapButton" then
-					child:HookScript("OnMouseUp", clickFunc)
-				elseif name == "WIM3MinimapButton" then
-					child.SetParent = Core.Dummy
-					child:SetFrameStrata("DIALOG")
-					child.SetFrameStrata = Core.Dummy
-				end
-
-				child.styled = true
-			end
-		end
-	end
-
 	local function CollectRubbish()
-		local numChildren = Minimap:GetNumChildren()
-		if numChildren ~= numMinimapChildren then
-			for i = 1, numChildren do
-				local child = select(i, Minimap:GetChildren())
-				local name = child and child.GetName and child:GetName()
-				if name and not child.isExamed and not blackList[name] then
-					if (child:IsObjectType("Button") or strmatch(strupper(name), "BUTTON")) and not isButtonIgnored(name) then
-						ReskinMinimapButton(child, name)
-					end
-					child.isExamed = true
+		if InCombatLockdown() then
+			C_Timer_After(pendingTime, CollectRubbish)
+			return
+		end
+		for _, child in ipairs({Minimap:GetChildren()}) do
+			if not child:IsForbidden() and not child:IsProtected() and not collected[child] then
+				local name = child:GetName()
+				if name and not blackList[name] and not isButtonIgnored(name) and
+					(child:IsObjectType("Button") or strmatch(strupper(name), "BUTTON")) then
+					ReskinMinimapButton(child)
 				end
 			end
-
-			numMinimapChildren = numChildren
 		end
-
-		KillMinimapButtons()
 
 		currentIndex = currentIndex + 1
 		if currentIndex < timeThreshold then
@@ -381,11 +300,11 @@ function module:RecycleBin()
 
 	local shownButtons = {}
 	local function SortRubbish()
-		if #buttons == 0 then return end
+		if InCombatLockdown() or #buttons == 0 then return end
 
 		wipe(shownButtons)
 		for _, button in pairs(buttons) do
-			if next(button) and button:IsShown() then -- fix for fuxking AHDB
+			if not button:IsForbidden() and not button:IsProtected() and button:IsShown() then
 				tinsert(shownButtons, button)
 			end
 		end
@@ -427,114 +346,11 @@ function module:RecycleBin()
 	CollectRubbish()
 end
 
-local function ReskinTracking()
-	MiniMapTracking:SetScale(.8)
-	MiniMapTracking:ClearAllPoints()
-	MiniMapTracking:SetPoint("BOTTOMRIGHT", Minimap, 2, -4)
-	MiniMapTracking:SetFrameLevel(999)
-	MiniMapTrackingBackground:Hide()
-	MiniMapTrackingButtonBorder:Hide()
-	Core.ReskinIcon(MiniMapTrackingIcon)
-	MiniMapTrackingIconOverlay:SetAlpha(0)
-	local hl = MiniMapTrackingButton:GetHighlightTexture()
-	hl:SetColorTexture(1, 1, 1, .25)
-	hl:SetAllPoints(MiniMapTrackingIcon)
-end
-
-local function SetupLFGMinimapButton()
-	if not LFGMinimapFrame then return false end
-
-	LFGMinimapFrame:ClearAllPoints()
-	LFGMinimapFrame:SetPoint("RIGHT", Minimap, 5, 0)
-	LFGMinimapFrameBorder:Hide()
-
-	return true
-end
-
-local function ReskinLFGFrame()
-	MiniMapBattlefieldFrame:ClearAllPoints()
-	MiniMapBattlefieldFrame:SetPoint("BOTTOMLEFT", Minimap, "BOTTOMLEFT", -5, -5)
-	MiniMapBattlefieldFrame:SetFrameLevel(999)
-	MiniMapBattlefieldBorder:Hide()
-	MiniMapBattlefieldIcon:SetAlpha(0)
-	BattlegroundShine:SetTexture(nil)
-
-	local queueIcon = Minimap:CreateTexture(nil, "ARTWORK")
-	queueIcon:SetPoint("CENTER", MiniMapBattlefieldFrame)
-	queueIcon:SetSize(50, 50)
-	queueIcon:SetTexture(DB.EyeTexture)
-	queueIcon:Hide()
-	local anim = queueIcon:CreateAnimationGroup()
-	anim:SetLooping("REPEAT")
-	anim.rota = anim:CreateAnimation("Rotation")
-	anim.rota:SetDuration(2)
-	anim.rota:SetDegrees(360)
-
-	hooksecurefunc("BattlefieldFrame_UpdateStatus", function()
-		queueIcon:SetShown(MiniMapBattlefieldFrame:IsShown())
-
-		anim:Play()
-		for i = 1, MAX_BATTLEFIELD_QUEUES do
-			local status = GetBattlefieldStatus(i)
-			if status == "confirm" then
-				anim:Stop()
-				break
-			end
-		end
-	end)
-
-	local lfgFrame = CreateFrame("Frame")
-	lfgFrame:RegisterEvent("PLAYER_LOGIN")
-	lfgFrame:RegisterEvent("ADDON_LOADED")
-	lfgFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-
-	lfgFrame:SetScript("OnEvent", function(self, event, addon)
-		-- ADDON_LOADED: only care about the group finder addon
-		if event == "ADDON_LOADED" and addon ~= "Blizzard_GroupFinder_VanillaStyle" then
-			return
-		end
-
-		-- Try to apply setup
-		if not SetupLFGMinimapButton() then
-			return
-		end
-
-		-- Success: clean up
-		self:UnregisterEvent("PLAYER_LOGIN")
-		self:UnregisterEvent("ADDON_LOADED")
-		self:UnregisterEvent("ZONE_CHANGED_NEW_AREA")
-	end)
-end
-
-local function ReskinInstanceDifficulty()
-	local function handleFlag(diff)
-		diff:ClearAllPoints()
-		diff:SetPoint("TOPRIGHT", Minimap, "TOPRIGHT", 2, 2)
-		diff:SetScale(1)
-	end
-
-	if MiniMapInstanceDifficulty then
-		handleFlag(MiniMapInstanceDifficulty)
-	end
-
-	if GuildInstanceDifficulty then
-		handleFlag(GuildInstanceDifficulty)
-	end
-end
-
-local function ReskinMail()
-	MiniMapMailFrame:ClearAllPoints()
-	MiniMapMailFrame:SetPoint("TOPLEFT", Minimap, "TOPLEFT", -5, 5)
-	MiniMapMailIcon:SetTexture(DB.MailTexture)
-	MiniMapMailIcon:SetSize(21, 21)
-	MiniMapMailIcon:SetVertexColor(1, 1, 0)
-end
-
-function module:Reskin()
-	ReskinTracking()
-	ReskinLFGFrame()
-	ReskinInstanceDifficulty()
-	ReskinMail()
+local function styleMail()
+	local icon = MinimapCluster.IndicatorFrame.MailFrame.MailIcon
+	icon:SetTexture(DB.MailTexture)
+	icon:SetSize(21, 21)
+	icon:SetVertexColor(1, 1, 0)
 end
 
 function module:UpdateMinimapScale()
@@ -542,6 +358,7 @@ function module:UpdateMinimapScale()
 
 	local size = Config.DB["Minimap"]["Size"]
 	local scale = Config.DB["Minimap"]["Scale"]
+	MinimapCluster.MinimapContainer:SetSize(size * scale, size * scale)
 	Minimap:SetSize(size, size)
 	Minimap:SetScale(scale)
 end
@@ -549,20 +366,18 @@ end
 function module:OnLogin()
 	if not Config.DB["Minimap"]["Enable"] then return end
 
-	Minimap:SetFrameLevel(10)
-	Minimap:SetMaskTexture("Interface\\Buttons\\WHITE8X8")
-	Minimap:ClearAllPoints()
-	Minimap:SetPoint("TOPRIGHT", UIParent, -5, -5)
-	self:UpdateMinimapScale()
+	if self.minimapInitialized then return end
+	self.minimapInitialized = true
 
-	self:HideDefaultFrames()
-	--self:ShowCalendar()
+	applyMapAppearance()
+	hooksecurefunc(MinimapCluster, "UpdateMinimapConfig", applyMapAppearance)
+	styleMail()
+	self:ShowCalendar()
 	self:HandleTracking()
 	self:EasyVolume()
 	self:CombatPulse()
 	self:WhoPingsMyMap()
 	self:RecycleBin()
-	self:Reskin()
 
 	if LibDBIcon10_TownsfolkTracker then
 		LibDBIcon10_TownsfolkTracker:DisableDrawLayer("OVERLAY")
