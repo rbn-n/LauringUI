@@ -317,6 +317,15 @@ local function CreateIcon(castbar, mystyle)
 	Core.SetBD(castbar.Icon)
 end
 
+-- Nameplate dimensions can be secret during a cast. Stretch each edge by
+-- anchoring it to the bar so BackdropTemplate never measures it.
+local function AddBarEdge(bar, from, x1, y1, to, x2, y2)
+	local edge = bar:CreateTexture(nil, "BACKGROUND")
+	edge:SetColorTexture(0, 0, 0, 1)
+	edge:SetPoint("TOPLEFT", bar, from, x1, y1)
+	edge:SetPoint("BOTTOMRIGHT", bar, to, x2, y2)
+end
+
 local function CreateSafeZone(castbar)
 	local safeZone = castbar:CreateTexture(nil, "OVERLAY")
 	safeZone:SetTexture(DB.StatusBarTexture2)
@@ -341,6 +350,14 @@ local function UpdateNameplateSpellTarget(self, _, unit)
 end
 
 local function SetupNameplateSpecifics(frame, castbar, name, timer)
+	local background = castbar:CreateTexture(nil, "BACKGROUND")
+	background:SetAllPoints()
+	background:SetColorTexture(.1, .1, .1, .6)
+	AddBarEdge(castbar, "TOPLEFT", -1, 1, "TOPRIGHT", 1, 0)
+	AddBarEdge(castbar, "BOTTOMLEFT", -1, 0, "BOTTOMRIGHT", 1, -1)
+	AddBarEdge(castbar, "TOPLEFT", -1, 0, "BOTTOMLEFT", 0, 0)
+	AddBarEdge(castbar, "TOPRIGHT", 0, 0, "BOTTOMRIGHT", 1, 0)
+
 	name:SetPoint("TOPLEFT", castbar, "LEFT", 0, -1)
 	timer:SetPoint("TOPRIGHT", castbar, "RIGHT", 0, -1)
 
@@ -350,9 +367,11 @@ local function SetupNameplateSpecifics(frame, castbar, name, timer)
 	shield:SetPoint("TOP", castbar, "CENTER", 0, -1)
 	castbar.Shield = shield
 
-	local iconSize = frame:GetHeight() * 2 + 5
+	local iconSize = Config.DB.Nameplates.PlateHeight * 2 + 5
+	castbar.Icon = castbar:CreateTexture(nil, "ARTWORK")
 	castbar.Icon:SetSize(iconSize, iconSize)
 	castbar.Icon:SetPoint("BOTTOMRIGHT", castbar, "BOTTOMLEFT", -5, 0)
+	UF:StyleAuraIcon(castbar, true)
 	castbar.timeToHold = .5
 	-- Finish even if the pinned hold countdown lands exactly on zero.
 	local fade = castbar:CreateAnimationGroup()
@@ -396,7 +415,7 @@ function UF:CreateCastbar(frame)
 	elseif mystyle == "Nameplate" then
 		castbar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -5)
 		castbar:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -5)
-		castbar:SetHeight(frame:GetHeight())
+		castbar:SetHeight(Config.DB.Nameplates.PlateHeight)
 	else
 		castbar:SetHeight(Config.DB.Castbars[mystyle.."Height"])
 		castbar:SetWidth(Config.DB.Castbars[mystyle.."Width"])
@@ -409,13 +428,12 @@ function UF:CreateCastbar(frame)
 	name:SetPoint("RIGHT", timer, "LEFT", -5, 0)
 	name:SetJustifyH("LEFT")
 
-	CreateIcon(castbar, mystyle)
-	Core:CreateBorder(castbar, 1)
-
-	if mystyle == "Player" then
-		CreateSafeZone(castbar)
-	elseif mystyle == "Nameplate" then
+	if mystyle == "Nameplate" then
 		SetupNameplateSpecifics(frame, castbar, name, timer)
+	else
+		CreateIcon(castbar, mystyle)
+		Core:CreateBorder(castbar, 1)
+		if mystyle == "Player" then CreateSafeZone(castbar) end
 	end
 
 	timer.binding = C_DurationUtil.CreateDurationTextBinding()
