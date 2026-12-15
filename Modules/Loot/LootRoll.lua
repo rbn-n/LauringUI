@@ -7,7 +7,7 @@ local Loot = Core:GetModule("Loot")
 --Lua functions
 local _G = _G
 local pairs, unpack, next = pairs, unpack, next
-local wipe, tinsert, format = wipe, tinsert, format
+local tinsert, format = tinsert, format
 --WoW API / Variables
 local CreateFrame = CreateFrame
 local GameTooltip = GameTooltip
@@ -23,9 +23,16 @@ local ITEM_QUALITY_COLORS = ITEM_QUALITY_COLORS
 local GREED, NEED, PASS = GREED, NEED, PASS
 local ROLL_DISENCHANT = ROLL_DISENCHANT
 
-local enableDisenchant = true
+local roll = Enum.LootRollType
+local state = Enum.EncounterLootDropRollState
+local historyTypes = {
+	[state.NeedMainSpec] = roll.Need,
+	[state.NeedOffSpec] = roll.Need,
+	[state.Greed] = roll.Greed,
+	[state.Pass] = roll.Pass,
+	[state.Transmog] = roll.Transmog,
+}
 
-local cachedRolls = {}
 Loot.RollBars = {}
 
 local function NameGenerator(name)
@@ -40,37 +47,44 @@ local fontSize = 14
 local parentFrame
 local GenerateName = NameGenerator(addonName.."_LootRoll")
 
-local rolltypes = {[1] = "need", [2] = "greed", [3] = "disenchant", [4] = "transmog", [0] = "pass"}
+local RefreshItem, StatusUpdate
 
 local function ClickRoll(button)
-	RollOnLoot(button.parent.rollID, button.rolltype)
+	local bar = button.parent
+	local id = bar.rollID
+	if bar.isTest or not id or button.pressedID ~= id then return end
+	button.pressedID = nil
+	local left = GetLootRollTimeLeft(id)
+	if not left or left <= 0 or InputUtil.IsGamepadUIEnabled() then return end
+	RefreshItem(bar)
+	if button:IsEnabled() and button:IsVisible() then
+		RollOnLoot(id, button.rolltype)
+	end
 end
 
 local function SetTip(button)
 	GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
 	GameTooltip:AddLine(button.tiptext)
-
-	local rollID = button.parent.rollID
-	if not rollID then return end
-
-	local rolls = cachedRolls[rollID] and cachedRolls[rollID][button.rolltype]
+	local rolls = button.parent.rolls
 	if rolls then
-		for _, rollerInfo in next, rolls do
-			local playerName, className = unpack(rollerInfo)
-			local r, g, b = Core.ClassColor(className)
-			GameTooltip:AddLine(playerName, r, g, b)
+		for _, info in ipairs(rolls) do
+			if historyTypes[info.state] == button.rolltype then
+				GameTooltip:AddLine(info.playerName, Core:ClassColor(info.playerClass))
+			end
 		end
 	end
-
 	GameTooltip:Show()
 end
 
 local function ItemButton_OnEnter(self)
-	if not self.link then return end
-
+	local id = self:GetParent().rollID
+	if not id and not self.link then return end
 	GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-	GameTooltip:SetHyperlink(self.link)
-
+	if id then
+		GameTooltip:SetLootRollItem(id)
+	else
+		GameTooltip:SetHyperlink(self.link)
+	end
 	self:RegisterEvent("MODIFIER_STATE_CHANGED")
 end
 
@@ -87,31 +101,7 @@ end
 
 local function ItemButton_OnEvent(self, _, key)
 	if (key == "LSHIFT" or key == "RSHIFT") and self:IsMouseOver() and GameTooltip:GetOwner() == self then
-		GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-		GameTooltip:SetHyperlink(self.link)
-	end
-end
-
-local function StatusUpdate(button, elapsed)
-	local bar = button.parent
-	if not bar.rollID then
-		if not bar.isTest then
-			bar:Hide()
-		end
-
-		return
-	end
-
-	if button.elapsed and button.elapsed > 0.1 then
-		local timeLeft = GetLootRollTimeLeft(bar.rollID)
-		if timeLeft <= 0 then -- workaround for other addons auto-passing loot
-			Loot.LootRoll_Cancel(bar, nil, bar.rollID)
-		else
-			button:SetValue(timeLeft)
-			button.elapsed = 0
-		end
-	else
-		button.elapsed = (button.elapsed or 0) + elapsed
+		ItemButton_OnEnter(self)
 	end
 end
 
@@ -134,10 +124,11 @@ end
 
 local function RollButtonTextures(button, texture, rolltype, atlas)
 	if atlas then
-		button:SetNormalAtlas(texture)
-		button:SetPushedAtlas(texture)
-		button:SetDisabledAtlas(texture)
-		button:SetHighlightAtlas(texture)
+		button:SetNormalAtlas(texture.."-up")
+		button:SetPushedAtlas(texture.."-down")
+		button:SetHighlightAtlas(texture.."-highlight")
+		button.highlightTex = button:GetHighlightTexture()
+		return
 	else
 		button:SetNormalTexture(texture)
 		button:SetPushedTexture(texture)
@@ -158,6 +149,7 @@ local function RollButtonTextures(button, texture, rolltype, atlas)
 end
 
 local function RollMouseDown(button)
+	button.pressedID = button.parent.rollID
 	if button.highlightTex then
 		button.highlightTex:SetAlpha(0)
 	end
@@ -182,10 +174,11 @@ local function CreateRollButton(parent, texture, rolltype, tiptext, points, atla
 	button:SetMotionScriptsWhileDisabled(true)
 	button:SetHitRectInsets(3, 3, 3, 3)
 
-	RollButtonTextures(button, texture.."-Up", rolltype, atlas)
+	RollButtonTextures(button, atlas and texture or texture.."-Up", rolltype, atlas)
 
 	button.parent = parent
 	button.rolltype = rolltype
+	button.label = tiptext
 	button.tiptext = tiptext
 
 	button.text = button:CreateFontString(nil, nil)
@@ -200,8 +193,6 @@ function Loot:CreateRollBar(name)
 	bar:SetSize(Config.DB["Loot"]["Width"], Config.DB["Loot"]["Height"])
 	bar:SetFrameStrata("MEDIUM")
 	bar:SetFrameLevel(10)
-	bar:SetScript("OnEvent", Loot.LootRoll_Cancel)
-	bar:RegisterEvent("CANCEL_LOOT_ROLL")
 	bar:Hide()
 
 	local button = CreateFrame("Button", nil, bar)
@@ -236,10 +227,14 @@ function Loot:CreateRollBar(name)
 	status.parent = bar
 	bar.status = status
 
-	bar.need = CreateRollButton(bar, [[Interface\Buttons\UI-GroupLoot-Dice]], 1, NEED, {"LEFT", bar.button, "RIGHT", 6, 0})
-	bar.greed = CreateRollButton(bar, [[Interface\Buttons\UI-GroupLoot-Coin]], 2, GREED, {"LEFT", bar.need, "RIGHT", 3, 0})
-	bar.disenchant = enableDisenchant and CreateRollButton(bar, [[Interface\Buttons\UI-GroupLoot-DE]], 3, ROLL_DISENCHANT, {"LEFT", bar.greed, "RIGHT", 3, 0})
-	bar.pass = CreateRollButton(bar, [[Interface\Buttons\UI-GroupLoot-Pass]], 0, PASS, {"LEFT", bar.disenchant or bar.greed, "RIGHT", 3, 0})
+	bar.need = CreateRollButton(bar, [[Interface\Buttons\UI-GroupLoot-Dice]], roll.Need, NEED, {"LEFT", bar.button, "RIGHT", 6, 0})
+	bar.greed = CreateRollButton(bar, [[Interface\Buttons\UI-GroupLoot-Coin]], roll.Greed, GREED, {"LEFT", bar.need, "RIGHT", 3, 0})
+	bar.transmog = CreateRollButton(bar, "lootroll-toast-icon-transmog", roll.Transmog, TRANSMOGRIFICATION, {"LEFT", bar.need, "RIGHT", 3, 0}, true)
+	bar.transmog:Hide()
+	bar.disenchant = CreateRollButton(bar, [[Interface\Buttons\UI-GroupLoot-DE]], roll.Disenchant, ROLL_DISENCHANT, {"LEFT", bar.greed, "RIGHT", 3, 0})
+	bar.pass = CreateRollButton(bar, [[Interface\Buttons\UI-GroupLoot-Pass]], roll.Pass, PASS, {"LEFT", bar.disenchant, "RIGHT", 3, 0})
+
+	bar.options = {bar.need, bar.greed, bar.transmog, bar.disenchant, bar.pass}
 
 	local bind = bar:CreateFontString()
 	bind:SetPoint("LEFT", bar.pass, "RIGHT", 3, 0)
@@ -279,128 +274,223 @@ local function GetFrame()
 	return bar
 end
 
-local function GetItemLevel(link)
-	local name, _, rarity, level, _, _, _, _, _, _, _, classID = C_Item.GetItemInfo(link)
-	if name and level and rarity > 1 and (classID == Enum.ItemClass.Weapon or classID == Enum.ItemClass.Armor) then
-		return level
+local function UpdateHistory()
+	if not next(Loot.RollBars) then return end
+	-- Encounter drops have no rollID. Only display unique, still-active matches.
+	local byLink, matches = {}, {}
+	for _, bar in ipairs(Loot.RollBars) do
+		local link = bar.button.link
+		if bar.rollID and link then
+			if byLink[link] == nil then
+				byLink[link] = bar
+			else
+				byLink[link] = false
+			end
+		end
+	end
+	if next(byLink) then
+		local now = C_LootHistory.GetLootHistoryTime()
+		for _, encounter in ipairs(C_LootHistory.GetAllEncounterInfos()) do
+			if now < encounter.startTime + encounter.duration then
+				local drops = C_LootHistory.GetSortedDropsForEncounter(encounter.encounterID)
+				for _, drop in ipairs(drops or {}) do
+					local bar = byLink[drop.itemHyperlink]
+					if bar and not drop.winner and not drop.allPassed and now < drop.startTime + drop.duration then
+						if matches[bar] == nil then
+							matches[bar] = drop.rollInfos
+						else
+							matches[bar] = false
+						end
+					end
+				end
+			end
+		end
+	end
+
+	for _, bar in ipairs(Loot.RollBars) do
+		if bar.rollID then
+			bar.rolls = matches[bar]
+			for _, button in ipairs(bar.options) do
+				local count = 0
+				if bar.rolls then
+					for _, info in ipairs(bar.rolls) do
+						if historyTypes[info.state] == button.rolltype then
+							count = count + 1
+						end
+					end
+				end
+				button.text:SetText(bar.rolls and button ~= bar.disenchant and count or "")
+				if GameTooltip:GetOwner() == button then SetTip(button) end
+			end
+		end
 	end
 end
 
-function Loot:LootRoll_Start(rollID, rollTime)
-	local texture, name, count, quality, bop, canNeed, canGreed, canDisenchant, reasonNeed, reasonGreed, reasonDisenchant, deSkillRequired = GetLootRollItemInfo(rollID)
+local function ResetBar(bar)
+	bar:Hide()
+	bar.rollID, bar.time, bar.rolls, bar.pending = nil, nil, nil, nil
+	bar.status.elapsed = 0
+	bar.status:SetValue(0)
+	bar.status:SetStatusBarColor(.8, .8, .8, .9)
+	bar.fsbind:SetText("")
+	bar.fsloot:SetText(RETRIEVING_ITEM_INFO)
+	local item = bar.button
+	if GameTooltip:GetOwner() == item then GameTooltip_Hide() end
+	item:UnregisterEvent("MODIFIER_STATE_CHANGED")
+	item.link = nil
+	item.icon:SetTexture(nil)
+	item.stack:SetText("")
+	item.ilvl:SetText("")
+	item.bg:SetBackdropBorderColor(0, 0, 0)
+	for _, button in ipairs(bar.options) do
+		if GameTooltip:GetOwner() == button then GameTooltip_Hide() end
+		button.pressedID = nil
+		button.tiptext = button.label
+		button.highlightTex:SetAlpha(1)
+		button.text:SetText("")
+		button:Disable()
+	end
+	bar.greed:Show()
+	bar.transmog:Hide()
+end
 
-	if not name then
-		for _, rollBar in next, Loot.RollBars do
-			if rollBar.rollID == rollID then
-				Loot.LootRoll_Cancel(rollBar, nil, rollID)
-			end
-		end
+local function SetOption(button, allowed, reason, skill)
+	button:SetEnabled(not not allowed)
+	local tip = not allowed and reason and _G["LOOT_ROLL_INELIGIBLE_REASON"..reason]
+	button.tiptext = tip and skill and format(tip, skill) or tip or button.label
+end
 
+RefreshItem = function(bar)
+	local id = bar.rollID
+	local texture, name, count, quality, bop, need, greed, disenchant, needReason, greedReason, deReason, skill, transmog = GetLootRollItemInfo(id)
+	bar.pending = true
+	if not name or not quality then
+		for _, option in ipairs(bar.options) do option:Disable() end
 		return
 	end
 
-	local link = GetLootRollItemLink(rollID)
-	local level = GetItemLevel(link)
+	local item = bar.button
 	local color = ITEM_QUALITY_COLORS[quality]
-
-	local bar = GetFrame()
-	if not bar then return end
-
-	bar.rollID = rollID
-	bar.time = rollTime
-
-	bar.button.icon:SetTexture(texture)
-	bar.button.stack:SetText(count > 1 and count or "")
-	bar.button.ilvl:SetText(Config.DB["Loot"]["ItemLevel"] and level or "")
-	bar.button.ilvl:SetTextColor(color.r, color.g, color.b)
-	bar.button.link = link
-
+	item.icon:SetTexture(texture)
+	item.stack:SetText(count > 1 and count or "")
+	item.ilvl:SetTextColor(color.r, color.g, color.b)
 	if Config.DB["Loot"]["ItemQuality"] then
-		bar.button.bg:SetBackdropBorderColor(color.r, color.g, color.b)
+		item.bg:SetBackdropBorderColor(color.r, color.g, color.b)
 	else
-		bar.button.bg:SetBackdropBorderColor(0, 0, 0)
+		item.bg:SetBackdropBorderColor(0, 0, 0)
 	end
 
-	bar.need.text:SetText(0)
-	bar.need:SetEnabled(canNeed)
-	bar.need.tiptext = canNeed and NEED or _G["LOOT_ROLL_INELIGIBLE_REASON"..reasonNeed]
-
-	bar.greed.text:SetText(0)
-	bar.greed:SetEnabled(canGreed)
-	bar.greed.tiptext = canGreed and GREED or _G["LOOT_ROLL_INELIGIBLE_REASON"..reasonGreed]
-
-	if bar.disenchant then
-		bar.disenchant.text:SetText(0)
-		bar.disenchant:SetEnabled(canDisenchant)
-		bar.disenchant.tiptext = canDisenchant and ROLL_DISENCHANT or _G["LOOT_ROLL_INELIGIBLE_REASON"..reasonDisenchant] and format(_G["LOOT_ROLL_INELIGIBLE_REASON"..reasonDisenchant], deSkillRequired)
-	end
-
-	bar.pass.text:SetText(0)
-
+	SetOption(bar.need, need, needReason)
+	SetOption(bar.greed, greed and not transmog, greedReason)
+	SetOption(bar.transmog, transmog)
+	bar.greed:SetShown(not transmog)
+	bar.transmog:SetShown(not not transmog)
+	SetOption(bar.disenchant, disenchant, deReason, skill)
+	bar.pass:Enable()
 	bar.fsbind:SetText(bop and "BoP" or "BoE")
 	bar.fsbind:SetVertexColor(bop and 1 or .3, bop and .3 or 1, bop and .1 or .3)
 	bar.fsloot:SetText(name)
-	bar.status.elapsed = 1
 	bar.status:SetStatusBarColor(color.r, color.g, color.b, .7)
-	bar.status:SetMinMaxValues(0, rollTime)
-	bar.status:SetValue(rollTime)
 
-	bar:Show()
-
-	local cachedInfo = cachedRolls[rollID]
-	if cachedInfo then
-		for rollType in pairs(cachedInfo) do
-			bar[rolltypes[rollType]].text:SetText(#cachedInfo[rollType])
+	local link = GetLootRollItemLink(id)
+	if link ~= item.link then
+		item.link = link
+		UpdateHistory()
+	end
+	local level
+	if link then
+		bar.pending = false
+		if Config.DB["Loot"]["ItemLevel"] and quality > Enum.ItemQuality.Common then
+			local itemName, _, _, itemLevel, _, _, _, _, _, _, _, classID = C_Item.GetItemInfo(link)
+			bar.pending = not itemName or not classID or not itemLevel
+			if classID == Enum.ItemClass.Weapon or classID == Enum.ItemClass.Armor then
+				level = itemLevel
+			end
 		end
 	end
+	item.ilvl:SetText(level or "")
 end
 
 local function GetRollBarByID(rollID)
-	for _, bar in next, Loot.RollBars do
-		if bar.rollID == rollID then
-			return bar
+	for _, bar in ipairs(Loot.RollBars) do
+		if bar.rollID == rollID then return bar end
+	end
+end
+
+local function CancelRoll(event, rollID)
+	for _, bar in ipairs(Loot.RollBars) do
+		if bar.rollID and (event == "CANCEL_ALL_LOOT_ROLLS" or bar.rollID == rollID) then
+			StaticPopup_Hide("CONFIRM_LOOT_ROLL", bar.rollID)
+			ResetBar(bar)
+		end
+	end
+	UpdateHistory()
+end
+
+local function StartRoll(rollID, rollTime)
+	if InputUtil.IsGamepadUIEnabled() then return end
+	local left = GetLootRollTimeLeft(rollID)
+	if not left or left <= 0 then return end
+
+	local bar = GetRollBarByID(rollID)
+	if not bar then
+		bar = GetFrame()
+		ResetBar(bar)
+		bar.rollID = rollID
+	end
+	bar.time = rollTime or left
+	bar.status:SetMinMaxValues(0, bar.time)
+	bar.status:SetValue(left)
+	RefreshItem(bar)
+	bar:Show()
+
+	-- Release only this mouse roll through Blizzard's normal queue management.
+	for _, frame in pairs(GroupLootContainer.rollFrames) do
+		if frame.rollID == rollID then
+			GroupLootContainer_RemoveFrame(GroupLootContainer, frame)
+			break
 		end
 	end
 end
 
-function Loot:LootRoll_Update(itemIdx, playerIdx)
-	local rollID = C_LootHistory.GetItem(itemIdx)
-	local name, class, rollType = C_LootHistory.GetPlayerInfo(itemIdx, playerIdx)
-
-	if rollID and name and rollType then
-		cachedRolls[rollID] = cachedRolls[rollID] or {}
-		cachedRolls[rollID][rollType] = cachedRolls[rollID][rollType] or {}
-		tinsert(cachedRolls[rollID][rollType], {name, class})
-
-		local bar = GetRollBarByID(rollID)
-		if bar then
-			bar[rolltypes[rollType]].text:SetText(#cachedRolls[rollID][rollType])
-		end
-	end
-end
-
-function Loot:LootRoll_Cancel(_, rollID)
-	if self.rollID == rollID then
-		self.rollID = nil
-		self.time = nil
-
-		if cachedRolls[rollID] then wipe(cachedRolls[rollID]) end
+StatusUpdate = function(status, elapsed)
+	local bar = status.parent
+	if not bar.rollID then return end
+	status.elapsed = status.elapsed + elapsed
+	if status.elapsed < 0.1 then return end
+	status.elapsed = 0
+	local left = GetLootRollTimeLeft(bar.rollID)
+	if not left or left <= 0 then
+		CancelRoll(nil, bar.rollID)
+	else
+		status:SetValue(left)
+		if bar.pending then RefreshItem(bar) end
 	end
 end
 
 function Loot:OnLogin()
-	if not Config.DB["Loot"]["Enable"] then return end
+	if parentFrame or not Config.DB["Loot"]["Enable"] then return end
 
 	parentFrame = CreateFrame("Frame", nil, UIParent)
 	parentFrame:SetSize(Config.DB["Loot"]["Width"], Config.DB["Loot"]["Height"])
 	Core.Mover(parentFrame, L["teksLoot LootRoll"], "teksLoot", {"TOP", UIParent, 0, -200})
 	fontSize = Config.DB["Loot"]["Height"] / 2
 
-	Core:RegisterEvent("LOOT_HISTORY_ROLL_CHANGED", self.LootRoll_Update)
-	Core:RegisterEvent("START_LOOT_ROLL", self.LootRoll_Start)
+	Core:RegisterEvent("LOOT_HISTORY_UPDATE_DROP", UpdateHistory)
+	Core:RegisterEvent("LOOT_HISTORY_UPDATE_ENCOUNTER", UpdateHistory)
+	Core:RegisterEvent("LOOT_HISTORY_CLEAR_HISTORY", UpdateHistory)
+	Core:RegisterEvent("CANCEL_LOOT_ROLL", CancelRoll)
+	Core:RegisterEvent("CANCEL_ALL_LOOT_ROLLS", CancelRoll)
+	Core:RegisterEvent("MAIN_SPEC_NEED_ROLL", CancelRoll)
 
-	_G.UIParent:UnregisterEvent("START_LOOT_ROLL")
-	_G.UIParent:UnregisterEvent("CANCEL_LOOT_ROLL")
+	-- Forever routes START_LOOT_ROLL and mouse-mode restores through AddRoll.
+	hooksecurefunc("GroupLootContainer_AddRoll", StartRoll)
+	hooksecurefunc("GroupLootContainer_InitGamepad", function()
+		CancelRoll("CANCEL_ALL_LOOT_ROLLS")
+	end)
+	for _, id in ipairs(GetActiveLootRollIDs()) do
+		StartRoll(id, C_Loot.GetLootRollDuration(id))
+	end
 end
 
 local testFrame
@@ -424,10 +514,9 @@ function Loot:LootRollTest()
 	testFrame.isTest = true
 	testFrame:Show()
 	testFrame:SetPoint("TOP", parentFrame, "TOP")
-	testFrame.need:SetScript("OnClick", OnClick_Hide)
-	testFrame.greed:SetScript("OnClick", OnClick_Hide)
-	if testFrame.disenchant then testFrame.disenchant:SetScript("OnClick", OnClick_Hide) end
-	testFrame.pass:SetScript("OnClick", OnClick_Hide)
+	for _, option in ipairs(testFrame.options) do
+		option:SetScript("OnClick", OnClick_Hide)
+	end
 
 	local itemID = 17103
 	local bop = 1
@@ -471,10 +560,9 @@ function Loot:UpdateLootRollTest()
 	testFrame.button:SetSize(height - (Config.PixelMultiplexer*2), height - (Config.PixelMultiplexer*2))
 	testFrame.fsbind:SetFont(DB.Font[1], height / 2, DB.Font[3])
 	testFrame.fsloot:SetFont(DB.Font[1], height / 2, DB.Font[3])
-	testFrame.need:SetSize(height-4, height-4)
-	testFrame.greed:SetSize(height-4, height-4)
-	if testFrame.disenchant then testFrame.disenchant:SetSize(height-4, height-4) end
-	testFrame.pass:SetSize(height-4, height-4)
+	for _, option in ipairs(testFrame.options) do
+		option:SetSize(height-4, height-4)
+	end
 	testFrame.status:SetPoint("TOPLEFT", Config.PixelMultiplexer, -(Config.DB["Loot"]["Style"] == 2 and testFrame:GetHeight() / 1.6 or Config.PixelMultiplexer))
 
 	local itemLevel, color = testFrame.button.itemLevel, testFrame.button.color
