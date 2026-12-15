@@ -7,7 +7,7 @@ local INFO = module:RegisterInfobar("Gold", Config.Infobar.GoldPosition)
 local format, pairs, wipe, unpack = string.format, pairs, table.wipe, unpack
 local CLASS_ICON_TCOORDS = CLASS_ICON_TCOORDS
 local GetMoney = GetMoney
-local C_Timer_After, IsControlKeyDown, IsShiftKeyDown = C_Timer.After, IsControlKeyDown, IsShiftKeyDown
+local IsControlKeyDown = IsControlKeyDown
 local GetBackpackCurrencyInfo = GetBackpackCurrencyInfo
 local C_CurrencyInfo_GetCurrencyInfo = C_CurrencyInfo.GetCurrencyInfo
 local CalculateTotalNumberOfFreeBagSlots = CalculateTotalNumberOfFreeBagSlots
@@ -162,6 +162,7 @@ INFO.onMouseUp = function(self, btn)
 		end
 	elseif btn == "MiddleButton" then
 		LauringUIAccountDB["AutoSell"] = not LauringUIAccountDB["AutoSell"]
+		if not LauringUIAccountDB.AutoSell then Core:GetModule("QoL"):StopSelling() end
 		self:onEnter()
 	else
 		if LauringUIAccountDB["ShowSlots"] then
@@ -254,54 +255,3 @@ INFO.onEnter = function(self)
 end
 
 INFO.onLeave = Core.HideTooltip
-
--- Auto selljunk
-local sellCount, stop, cache = 0, true, {}
-local errorText = _G.ERR_VENDOR_DOESNT_BUY
-
-local function stopSelling(tell)
-	stop = true
-	if sellCount > 0 and tell then
-		print(format("|cff99CCFF%s|r%s", L["Selljunk Calculate"], module:GetMoneyString(sellCount, true)))
-	end
-	sellCount = 0
-end
-
-local function StartSelling()
-	if stop then return end
-	for bag = 0, 4 do
-		for slot = 1, C_Container.GetContainerNumSlots(bag) do
-			if stop then return end
-			local info = C_Container.GetContainerItemInfo(bag, slot)
-			if info then
-				local quality, link, noValue, itemID = info.quality, info.hyperlink, info.hasNoValue, info.itemID
-				if link and not noValue and (quality == 0 or LauringUIAccountDB["CustomJunkList"][itemID]) and not cache["b"..bag.."s"..slot] then
-					cache["b"..bag.."s"..slot] = true
-					C_Container.UseContainerItem(bag, slot)
-					C_Timer_After(.15, StartSelling)
-					return
-				end
-			end
-		end
-	end
-end
-
-local function UpdateSelling(event, ...)
-	if not LauringUIAccountDB["AutoSell"] then return end
-
-	local _, arg = ...
-	if event == "MERCHANT_SHOW" then
-		if IsShiftKeyDown() then return end
-		stop = false
-		wipe(cache)
-		StartSelling()
-		Core:RegisterEvent("UI_ERROR_MESSAGE", UpdateSelling)
-	elseif event == "UI_ERROR_MESSAGE" and arg == errorText then
-		stopSelling(false)
-	elseif event == "MERCHANT_CLOSED" then
-		stopSelling(true)
-	end
-end
-
-Core:RegisterEvent("MERCHANT_SHOW", UpdateSelling)
-Core:RegisterEvent("MERCHANT_CLOSED", UpdateSelling)

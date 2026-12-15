@@ -5,8 +5,7 @@ local module = Core:RegisterModule("Bags")
 local cargBags = ns.cargBags
 
 local ipairs, strmatch, unpack, ceil = ipairs, string.match, unpack, math.ceil
-local LE_ITEM_QUALITY_POOR, LE_ITEM_QUALITY_RARE = LE_ITEM_QUALITY_POOR, LE_ITEM_QUALITY_RARE
-local LE_ITEM_CLASS_QUIVER, LE_ITEM_CLASS_CONTAINER = LE_ITEM_CLASS_QUIVER, LE_ITEM_CLASS_CONTAINER
+local itemQuality = Enum.ItemQuality
 local C_NewItems_IsNewItem = C_NewItems.IsNewItem
 local IsControlKeyDown, IsAltKeyDown, DeleteCursorItem = IsControlKeyDown, IsAltKeyDown, DeleteCursorItem
 local SortBankBags, SortBags, InCombatLockdown = SortBankBags, SortBags, InCombatLockdown
@@ -432,7 +431,7 @@ local function splitOnClick(self)
 	local itemCount = info and info.stackCount
 	local locked = info and info.isLocked
 
-	if texture and not locked and itemCount and itemCount > Config.DB["Bags"]["SplitCount"] then
+	if texture and info.itemID and locked == false and itemCount and itemCount > Config.DB["Bags"]["SplitCount"] then
 		local bagID, slotID = module:GetEmptySlot("Bag", 0, info.itemID)
 		if slotID then
 			SplitContainerItem(self.bagId, self.slotId, Config.DB["Bags"]["SplitCount"])
@@ -544,7 +543,7 @@ local function favouriteOnClick(self)
 	local link = info and info.hyperlink
 	local itemID = info and info.itemID
 
-	if texture and quality and quality > LE_ITEM_QUALITY_POOR then
+	if texture and itemID and link and quality and quality > itemQuality.Poor then
 		module.selectItemID = itemID
 		module.CustomMenu[1].text = link
 		module.CustomMenu[1].icon = texture
@@ -605,15 +604,17 @@ local function customJunkOnClick(self)
 	local texture = info and info.iconFileID
 	local itemID = info and info.itemID
 
-	local price = itemID and select(11, C_Item.GetItemInfo(itemID))
-	if texture and price and price > 0 then
-		if LauringUIAccountDB["CustomJunkList"][itemID] then
-			LauringUIAccountDB["CustomJunkList"][itemID] = nil
-		else
-			LauringUIAccountDB["CustomJunkList"][itemID] = true
-		end
-		module:UpdateAllBags()
+	if not texture or not itemID then return end
+	local junk = LauringUIAccountDB.CustomJunkList
+	if junk[itemID] then
+		junk[itemID] = nil
+	else
+		if not info.hyperlink or info.hasNoValue ~= false or not info.quality then return end
+		local price = select(11, C_Item.GetItemInfo(info.hyperlink))
+		if not price or price <= 0 then return end
+		junk[itemID] = true
 	end
+	module:UpdateAllBags()
 end
 
 function module:CreateDeleteButton()
@@ -654,7 +655,8 @@ local function deleteButtonOnClick(self)
 	local texture = info and info.iconFileID
 	local quality = info and info.quality
 
-	if IsControlKeyDown() and IsAltKeyDown() and texture and not info.isLocked and quality and (quality < LE_ITEM_QUALITY_RARE) then
+	if IsControlKeyDown() and IsAltKeyDown() and texture and info.itemID and info.hyperlink and info.isLocked == false
+		and quality and quality >= itemQuality.Poor and quality < itemQuality.Rare then
 		PickupContainerItem(self.bagId, self.slotId)
 		local kind, id = GetCursorInfo()
 		if kind == "item" and id == info.itemID then DeleteCursorItem() end
@@ -883,7 +885,7 @@ function module:OnLogin()
 	}
 
 	local function isItemNeedsLevel(item)
-		return item.link and item.quality > 1 and module:IsItemHasLevel(item)
+		return item.link and item.quality and item.quality > itemQuality.Common and DB.QualityColors[item.quality] and module:IsItemHasLevel(item)
 	end
 
 	local function UpdatePawnArrow(self, item)
@@ -897,7 +899,8 @@ function module:OnLogin()
 	function MyButton:OnUpdateButton(item)
 		updateModeButton(self)
 		if self.JunkIcon then
-			if (MerchantFrame:IsShown() or customJunkEnable) and (item.quality == LE_ITEM_QUALITY_POOR or LauringUIAccountDB["CustomJunkList"][item.id]) and item.hasPrice then
+			if (MerchantFrame:IsShown() or customJunkEnable) and item.id and item.hasPrice
+				and (item.quality == itemQuality.Poor or LauringUIAccountDB.CustomJunkList[item.id]) then
 				self.JunkIcon:Show()
 			else
 				self.JunkIcon:Hide()
@@ -952,7 +955,7 @@ function module:OnLogin()
 	function MyButton:OnUpdateQuest(item)
 		if item.isQuestItem then
 			self:SetBackdropBorderColor(.8, .8, 0)
-		elseif item.quality and item.quality > -1 then
+		elseif item.quality and DB.QualityColors[item.quality] then
 			local color = DB.QualityColors[item.quality]
 			self:SetBackdropBorderColor(color.r, color.g, color.b)
 		else
@@ -1141,17 +1144,17 @@ function module:OnLogin()
 		end
 		local _, _, quality = C_Item.GetItemInfo(id)
 		local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(id)
-		if not quality or quality == 1 then quality = 0 end
-		local color = DB.QualityColors[quality]
+		if quality == itemQuality.Common then quality = itemQuality.Poor end
+		local color = DB.QualityColors[quality] or DB.QualityColors[itemQuality.Poor]
 		if not self.hidden then
 			self:SetBackdropBorderColor(color.r, color.g, color.b)
 		else
 			self:SetBackdropBorderColor(0, 0, 0)
 		end
 
-		if classID == LE_ITEM_CLASS_CONTAINER then
+		if classID == Enum.ItemClass.Container then
 			cargBags.BagGroups[self.bagId] = subClassID or 0
-		elseif classID == LE_ITEM_CLASS_QUIVER then
+		elseif classID == Enum.ItemClass.Quiver then
 			cargBags.BagGroups[self.bagId] = -1
 		else
 			cargBags.BagGroups[self.bagId] = 0
