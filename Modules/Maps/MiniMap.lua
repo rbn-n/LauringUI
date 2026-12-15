@@ -53,11 +53,13 @@ function module:WhoPingsMyMap()
 	anim.fader:SetSmoothing("OUT")
 	anim.fader:SetStartDelay(3)
 
-	Core:RegisterEvent("MINIMAP_PING", function(_, unit)
-		if unit == "player" then return end
+	-- Callback events omit the event name. Blizzard owns the ping marker and sound.
+	Event.RegisterCallback("MINIMAP_PING", function(unit)
+		if issecretvalue(unit) or not unit or unit == "player" then return end
 		local class = select(2, UnitClass(unit))
-		local r, g, b = Core.ClassColor(class)
 		local name = GetUnitName(unit)
+		if issecretvalue(name) or not name or issecretvalue(class) or not class then return end
+		local r, g, b = Core:ClassColor(class)
 		anim:Stop()
 		f.text:SetText(name)
 		f.text:SetTextColor(r, g, b)
@@ -145,6 +147,59 @@ function module:EasyVolume()
 	Minimap:SetScript("OnMouseWheel", module.OnMouseWheel)
 end
 
+local function hideControl(control)
+	control:Hide()
+end
+
+local function positionIndicators()
+	local indicators = MinimapCluster.IndicatorFrame
+	indicators:ClearAllPoints()
+	indicators:SetPoint("TOPLEFT", Minimap, "TOPLEFT", 3, -3)
+end
+
+local function positionMap()
+	-- Edit Mode owns the cluster anchor and container scale. Remove only the header offsets.
+	local container = MinimapCluster.MinimapContainer
+	container:ClearAllPoints()
+	container:SetPoint("TOP", MinimapCluster, "TOP", 0, 0)
+	positionIndicators()
+	AddonCompartmentFrame:ClearAllPoints()
+	AddonCompartmentFrame:SetPoint("TOPRIGHT", Minimap, "TOPRIGHT", -3, -3)
+end
+
+local function setupMapControls()
+	local cluster = MinimapCluster
+	cluster.ZoneTextButton:Hide()
+	cluster.ZoneTextButton:HookScript("OnShow", hideControl)
+	EventUtil.ContinueOnAddOnLoaded("Blizzard_TimeManager", function()
+		TimeManagerClockButton:Hide()
+		TimeManagerClockButton:HookScript("OnShow", hideControl)
+	end)
+
+	-- Blizzard closes the tracking dropdown if its owner becomes hidden.
+	local tracking = cluster.Tracking
+	tracking:ClearAllPoints()
+	tracking:SetPoint("TOPRIGHT", Minimap, "TOPRIGHT", -3, -3)
+	tracking:SetAlpha(0)
+	tracking.Button:EnableMouse(false)
+
+	-- Minimap_ZoomOut clicks this button even when zooming with the wheel.
+	Minimap.ZoomOut:SetAlpha(0)
+	Minimap.ZoomOut:EnableMouse(false)
+
+	GameTimeFrame:ClearAllPoints()
+	GameTimeFrame:SetPoint("RIGHT", Minimap, "BOTTOMRIGHT", -3, 24)
+	GameTimeFrame:SetFrameLevel(Minimap:GetFrameLevel() + 2)
+	cluster.IndicatorFrame:SetFrameLevel(Minimap:GetFrameLevel() + 1)
+	AddonCompartmentFrame:SetFrameLevel(Minimap:GetFrameLevel() + 2)
+
+	cluster:SetWidthPadding(0)
+	cluster:MarkIgnoreInLayout(tracking, cluster.GamepadButtons, GameTimeFrame, AddonCompartmentFrame, cluster.IndicatorFrame)
+	positionMap()
+	hooksecurefunc(cluster, "SetHeaderUnderneath", positionMap)
+	hooksecurefunc("MiniMapIndicatorFrame_UpdatePosition", positionIndicators)
+end
+
 local function applyMapAppearance()
 	Minimap:SetMaskTexture("Interface\\Buttons\\WHITE8X8")
 	MinimapCompassTexture:Hide()
@@ -176,8 +231,9 @@ function module:RecycleBin()
 	end
 
 	local button = CreateFrame("Button", "RecycleBinToggleButton", Minimap)
-	button:SetSize(MinimapCluster.Tracking.Button:GetSize())
-	button:SetPoint("BOTTOMRIGHT", Minimap, -3, 0)
+	-- Match the original 32px tracking template without depending on its visibility.
+	button:SetSize(32, 32)
+	button:SetPoint("BOTTOMRIGHT", GameTimeFrame, "BOTTOMLEFT", -2, 0)
 	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	button.Icon = button:CreateTexture(nil, "ARTWORK")
 	button.Icon:SetAllPoints()
@@ -320,7 +376,7 @@ function module:RecycleBin()
 			button:ClearAllPoints()
 			if index == 1 then
 				button:SetPoint("BOTTOMRIGHT", bin, -3, 3)
-			elseif row > 1 and mod(index, row) == 1 or row == 1 then
+			elseif (index - 1) % row == 0 then
 				button:SetPoint("RIGHT", shownButtons[index - row], "LEFT", -3, 0)
 			else
 				button:SetPoint("BOTTOM", shownButtons[index - 1], "TOP", 0, 3)
@@ -361,6 +417,7 @@ function module:UpdateMinimapScale()
 	MinimapCluster.MinimapContainer:SetSize(size * scale, size * scale)
 	Minimap:SetSize(size, size)
 	Minimap:SetScale(scale)
+	MinimapCluster:Layout()
 end
 
 function module:OnLogin()
@@ -369,6 +426,7 @@ function module:OnLogin()
 	if self.minimapInitialized then return end
 	self.minimapInitialized = true
 
+	setupMapControls()
 	applyMapAppearance()
 	hooksecurefunc(MinimapCluster, "UpdateMinimapConfig", applyMapAppearance)
 	styleMail()
@@ -376,11 +434,11 @@ function module:OnLogin()
 	self:HandleTracking()
 	self:EasyVolume()
 	self:CombatPulse()
-	self:WhoPingsMyMap()
 	self:RecycleBin()
 
 	if LibDBIcon10_TownsfolkTracker then
 		LibDBIcon10_TownsfolkTracker:DisableDrawLayer("OVERLAY")
 		LibDBIcon10_TownsfolkTracker:DisableDrawLayer("BACKGROUND")
 	end
+	self:WhoPingsMyMap()
 end
