@@ -11,7 +11,6 @@ local UnitReaction, UnitIsConnected, UnitIsPlayer, UnitSelectionColor = UnitReac
 local UnitClassification, UnitExists, InCombatLockdown, UnitCanAttack = UnitClassification, UnitExists, InCombatLockdown, UnitCanAttack
 local UnitGUID, UnitName, UnitHealth, UnitHealthMax = UnitGUID, UnitName, UnitHealth, UnitHealthMax
 local SetCVar, UIFrameFadeIn, UIFrameFadeOut = SetCVar, UIFrameFadeIn, UIFrameFadeOut
-local C_NamePlate_GetNamePlateForUnit = C_NamePlate.GetNamePlateForUnit
 local _QuestieTooltips, _QuestiePlayer
 
 local DBM, QuestieLoader = DBM, QuestieLoader
@@ -22,6 +21,7 @@ local GetSpellName = C_Spell.GetSpellName
 local platesList = {}
 
 local function UnitIsUnit(unit, compareUnit)
+	if not C_Secrets.CanCompareUnitTokens(unit, compareUnit) then return false end
 	return scrubsecretvalues(_G.UnitIsUnit(unit, compareUnit))
 end
 
@@ -692,6 +692,8 @@ function Nameplates:Create()
 	ShowUnitTargeted(self)
 
 	self:RegisterEvent("PLAYER_FOCUS_CHANGED", Nameplates.UpdateFocusColor, true)
+	-- oUF rebinds unit events when the plate is recycled.
+	self:RegisterEvent("UNIT_FACTION", Nameplates.OnUnitFactionChanged)
 
 	platesList[self] = false
 end
@@ -877,13 +879,10 @@ function Nameplates:RefreshPlateType(unit)
 	end
 end
 
-function Nameplates:OnUnitFactionChanged(unit)
-	local nameplate = C_NamePlate_GetNamePlateForUnit(unit)
-	local unitFrame = nameplate and nameplate.unitFrame
-	if platesList[unitFrame] then
-		Nameplates.RefreshPlateType(unitFrame, unit)
-		Nameplates.UpdateColor(unitFrame, nil, unit)
-	end
+function Nameplates:OnUnitFactionChanged(event, unit)
+	if not platesList[self] or issecretvalue(unit) or unit ~= self.__unit then return end
+	Nameplates.RefreshPlateType(self, unit)
+	Nameplates.UpdateColor(self, event, unit)
 end
 
 local targetedList = {}
@@ -925,8 +924,6 @@ local function OnUnitTargetChanged()
 end
 
 function Nameplates:RefreshByEvents()
-	Core:RegisterEvent("UNIT_FACTION", Nameplates.OnUnitFactionChanged)
-
 	if Config.DB["Nameplates"]["UnitTargeted"] then
 		OnUnitTargetChanged()
 		Core:RegisterEvent("UNIT_TARGET", OnUnitTargetChanged)
