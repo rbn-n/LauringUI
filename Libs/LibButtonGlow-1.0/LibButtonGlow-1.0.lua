@@ -28,7 +28,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ]]
 local MAJOR_VERSION = "LibButtonGlow-1.0"
-local MINOR_VERSION = 8
+local MINOR_VERSION = 9
 
 if not LibStub then error(MAJOR_VERSION .. " requires LibStub.") end
 local lib, oldversion = LibStub:NewLibrary(MAJOR_VERSION, MINOR_VERSION)
@@ -44,6 +44,7 @@ local tinsert, tremove, tostring = table.insert, table.remove, tostring
 local function OverlayGlowAnimOutFinished(animGroup)
 	local overlay = animGroup:GetParent()
 	local frame = overlay:GetParent()
+	overlay:SetScript("OnUpdate", nil)
 	overlay:Hide()
 	tinsert(lib.unusedOverlays, overlay)
 	frame.__LBGoverlay = nil
@@ -57,14 +58,27 @@ local function OverlayGlow_OnHide(self)
 end
 
 local function OverlayGlow_OnUpdate(self, elapsed)
-	AnimateTexCoords(self.ants, 256, 256, 48, 48, 22, elapsed, 0.01)
+	TextureUtil.AnimateTexCoords(self.ants, 256, 256, 48, 48, 22, elapsed, 0.01)
 	local cooldown = self:GetParent().cooldown
-	-- we need some threshold to avoid dimming the glow during the gdc
-	-- (using 1500 exactly seems risky, what if casting speed is slowed or something?)
-	if cooldown and cooldown:IsShown() and cooldown:GetCooldownDuration() > 3000 then
+	local duration = cooldown and cooldown:IsShown() and cooldown:GetCooldownDuration()
+	-- Keep full brightness for restricted cooldowns and short global cooldowns.
+	if not issecretvalue(duration) and duration and duration > 3000 then
 		self:SetAlpha(0.5)
 	else
 		self:SetAlpha(1.0)
+	end
+end
+
+-- LibStub can retain live and pooled overlays created by another copy of v8.
+if oldversion == 8 then
+	for i = 1, lib.numOverlays do
+		local overlay = _G["ButtonGlowOverlay" .. i]
+		if overlay and overlay.__LBGVersion == 8 then
+			overlay:SetScript("OnUpdate", overlay:IsShown() and OverlayGlow_OnUpdate or nil)
+			overlay:SetScript("OnHide", OverlayGlow_OnHide)
+			overlay.animOut:SetScript("OnFinished", OverlayGlowAnimOutFinished)
+			overlay.__LBGVersion = MINOR_VERSION
+		end
 	end
 end
 
@@ -197,7 +211,6 @@ local function CreateOverlayGlow()
 	overlay.animOut:SetScript("OnFinished", OverlayGlowAnimOutFinished)
 
 	-- scripts
-	overlay:SetScript("OnUpdate", OverlayGlow_OnUpdate)
 	overlay:SetScript("OnHide", OverlayGlow_OnHide)
 
 	overlay.__LBGVersion = MINOR_VERSION
@@ -210,6 +223,8 @@ local function GetOverlayGlow()
 	if not overlay then
 		overlay = CreateOverlayGlow()
 	end
+	overlay:SetAlpha(1)
+	overlay:SetScript("OnUpdate", OverlayGlow_OnUpdate)
 	return overlay
 end
 
@@ -250,6 +265,7 @@ function lib.HideOverlayGlow(frame)
 		if frame:IsVisible() then
 			frame.__LBGoverlay.animOut:Play()
 		else
+			frame.__LBGoverlay.animOut:Stop()
 			OverlayGlowAnimOutFinished(frame.__LBGoverlay.animOut)
 		end
 	end
