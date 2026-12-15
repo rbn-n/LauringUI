@@ -364,13 +364,13 @@ RefreshItem = function(bar)
 	local id = bar.rollID
 	local texture, name, count, quality, bop, need, greed, disenchant, needReason, greedReason, deReason, skill, transmog = GetLootRollItemInfo(id)
 	bar.pending = true
-	if not name or not quality then
+	local color = ITEM_QUALITY_COLORS[quality]
+	if not name or not color then
 		for _, option in ipairs(bar.options) do option:Disable() end
 		return
 	end
 
 	local item = bar.button
-	local color = ITEM_QUALITY_COLORS[quality]
 	item.icon:SetTexture(texture)
 	item.stack:SetText(count > 1 and count or "")
 	item.ilvl:SetTextColor(color.r, color.g, color.b)
@@ -494,6 +494,51 @@ function Loot:OnLogin()
 end
 
 local testFrame
+local previewItemID = 17103
+
+local function SetPreviewItem(bar, name, link, color, level, icon)
+	local button = bar.button
+	button.link, button.itemLevel, button.color = link, level, color
+	button.icon:SetTexture(icon)
+	button.ilvl:SetText(Config.DB["Loot"]["ItemLevel"] and level or "")
+	button.ilvl:SetTextColor(color.r, color.g, color.b)
+	if Config.DB["Loot"]["ItemQuality"] then
+		button.bg:SetBackdropBorderColor(color.r, color.g, color.b)
+	else
+		button.bg:SetBackdropBorderColor(0, 0, 0)
+	end
+	bar.fsloot:SetText(name)
+	bar.status:SetStatusBarColor(color.r, color.g, color.b, .7)
+end
+
+local function StopPreviewLoad(bar)
+	bar:UnregisterEvent("ITEM_DATA_LOAD_RESULT")
+	bar:UnregisterEvent("GET_ITEM_INFO_RECEIVED")
+end
+
+local function LoadPreviewItem(bar)
+	if bar.button.link or not C_Item.DoesItemExistByID(previewItemID) then return end
+	bar:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+	C_Item.RequestLoadItemDataByID(previewItemID)
+end
+
+local function PreviewItemResult(bar, event, itemID, success)
+	if itemID ~= previewItemID or not bar.isTest or not bar:IsShown() then return end
+	bar:UnregisterEvent(event)
+	if not success then return end
+
+	-- A load notification can precede the full item record.
+	if event == "ITEM_DATA_LOAD_RESULT" then
+		bar:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+	end
+	local name, link, quality, level, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
+	local color = ITEM_QUALITY_COLORS[quality]
+	if name and link and color and level and icon then
+		StopPreviewLoad(bar)
+		SetPreviewItem(bar, name, link, color, level, icon)
+	end
+end
+
 local function OnClick_Hide(self)
 	self:GetParent():Hide()
 end
@@ -512,39 +557,21 @@ function Loot:LootRollTest()
 
 	testFrame = Loot:CreateRollBar("LauringUI_LootRoll")
 	testFrame.isTest = true
-	testFrame:Show()
 	testFrame:SetPoint("TOP", parentFrame, "TOP")
 	for _, option in ipairs(testFrame.options) do
 		option:SetScript("OnClick", OnClick_Hide)
 	end
 
-	local itemID = 17103
-	local bop = 1
-	local item = Item:CreateFromItemID(itemID)
-	item:ContinueOnItemLoad(function()
-		local name, link, quality, itemLevel, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
-		local color = ITEM_QUALITY_COLORS[quality]
-		testFrame.button.icon:SetTexture(icon)
-		testFrame.button.link = link
-		testFrame.fsloot:SetText(name)
-		testFrame.fsbind:SetText(bop and "BoP" or "BoE")
-		testFrame.fsbind:SetVertexColor(bop and 1 or .3, bop and .3 or 1, bop and .1 or .3)
-
-		testFrame.status:SetStatusBarColor(color.r, color.g, color.b, .7)
-		testFrame.status:SetMinMaxValues(0, 100)
-		testFrame.status:SetValue(80)
-
-		testFrame.button.itemLevel = itemLevel
-		testFrame.button.color = color
-		testFrame.button.ilvl:SetText(Config.DB["Loot"]["ItemLevel"] and itemLevel or "")
-		testFrame.button.ilvl:SetTextColor(color.r, color.g, color.b)
-
-		if Config.DB["Loot"]["ItemQuality"] then
-			testFrame.button.bg:SetBackdropBorderColor(color.r, color.g, color.b)
-		else
-			testFrame.button.bg:SetBackdropBorderColor(0, 0, 0)
-		end
-	end)
+	-- Keep the original Classic preview usable even when Forever lacks the item data.
+	SetPreviewItem(testFrame, "Azuresong Mageblade", nil, ITEM_QUALITY_COLORS[Enum.ItemQuality.Epic], 71, [[Interface\Icons\INV_Sword_39]])
+	testFrame.fsbind:SetText("BoP")
+	testFrame.fsbind:SetVertexColor(1, .3, .1)
+	testFrame.status:SetMinMaxValues(0, 100)
+	testFrame.status:SetValue(80)
+	testFrame:SetScript("OnEvent", PreviewItemResult)
+	testFrame:SetScript("OnShow", LoadPreviewItem)
+	testFrame:SetScript("OnHide", StopPreviewLoad)
+	testFrame:Show()
 end
 
 function Loot:UpdateLootRollTest()
