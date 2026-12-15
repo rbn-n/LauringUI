@@ -4,21 +4,10 @@ local module = Core:GetModule("Chat")
 
 local _G = getfenv(0)
 local gsub, format, tconcat, tostring = string.gsub, string.format, table.concat, tostring
-local FCF_SetChatWindowFontSize = FCF_SetChatWindowFontSize
-local ScrollFrameTemplate_OnMouseWheel = ScrollFrameTemplate_OnMouseWheel
-
 local lines = {}
 local menu
 local frame
 local editBox
-
-local function CanChangeMessage(arg1, id)
-	if id and arg1 == "" then return id end
-end
-
-local function IsMessageProtected(msg)
-	return msg and (msg ~= gsub(msg, "(:?|?)|K(.-)|k", CanChangeMessage))
-end
 
 local function ReplaceMessage(msg, r, g, b)
 	local hexRGB = Core.HexRGB(r, g, b)
@@ -27,10 +16,12 @@ local function ReplaceMessage(msg, r, g, b)
 end
 
 function module:GetChatLines()
+	wipe(lines)
 	local index = 1
 	for i = 1, self:GetNumMessages() do
 		local msg, r, g, b = self:GetMessageInfo(i)
-		if msg and not IsMessageProtected(msg) then
+		if not issecretvalue(msg) and type(msg) == "string" and not msg:find("|K", 1, true)
+			and not issecretvalue(r) and not issecretvalue(g) and not issecretvalue(b) then
 			r, g, b = r or 1, g or 1, b or 1
 			msg = ReplaceMessage(msg, r, g, b)
 			lines[index] = tostring(msg)
@@ -45,13 +36,10 @@ function module:ChatCopy_OnClick(btn)
 	if btn == "LeftButton" then
 		if not frame:IsShown() then
 			local chatframe = _G.SELECTED_DOCK_FRAME
-			local _, fontSize = chatframe:GetFont()
-			FCF_SetChatWindowFontSize(chatframe, chatframe, .01)
 			frame:Show()
 
 			local lineCt = module.GetChatLines(chatframe)
 			local text = tconcat(lines, "\n", 1, lineCt)
-			FCF_SetChatWindowFontSize(chatframe, chatframe, fontSize)
 			editBox:SetText(text)
 		else
 			frame:Hide()
@@ -111,10 +99,7 @@ function module:ChatCopy_Create()
 	editBox:SetScript("OnEscapePressed", function() frame:Hide() end)
 	editBox:SetScript("OnTextChanged", function(_, userInput)
 		if userInput then return end
-		local _, max = scrollArea.ScrollBar:GetMinMaxValues()
-		for i = 1, max do
-			ScrollFrameTemplate_OnMouseWheel(scrollArea, -1)
-		end
+		scrollArea:SetVerticalScroll(scrollArea:GetVerticalScrollRange())
 	end)
 
 	scrollArea:SetScrollChild(editBox)
@@ -137,10 +122,11 @@ function module:ChatCopy_Create()
 	copy:HookScript("OnLeave", function() copy:SetAlpha(.5) end)
 
 	Core.ReskinClose(frame.close)
-	Core.ReskinScroll(ChatCopyScrollFrameScrollBar)
+	Core.ReskinScroll(scrollArea.ScrollBar)
 end
 
 function module:ChatCopy()
+	if frame then return end
 	self:ChatCopy_CreateMenu()
 	self:ChatCopy_Create()
 end

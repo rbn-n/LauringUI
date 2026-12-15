@@ -1,170 +1,150 @@
 local _, ns = ...
-local B, C, L, DB = unpack(ns)
-----------------------------
--- yClassColors, by yleaf
--- NDui MOD
-----------------------------
-local format, tinsert, strsplit = string.format, table.insert, string.split
+local Core, _, _, DB = unpack(ns)
+-- yClassColors, by yleaf, NDui MOD
 
--- Colors
-local function classColor(class, showRGB)
-	local color = DB.ClassColors[DB.ClassList[class] or class]
-	if not color then color = DB.ClassColors["PRIEST"] end
-
-	if showRGB then
-		return color.r, color.g, color.b
-	else
-		return "|c"..color.colorStr
+local function ClassColor(class)
+	if not issecretvalue(class) and class then
+		return DB.ClassColors[DB.ClassList[class] or class]
 	end
 end
 
-local function diffColor(level)
-	return B.HexRGB(GetQuestDifficultyColor(level))
+local function WatchRows(scrollBox, style)
+	scrollBox:ForEachFrame(style)
+	ScrollUtil.AddInitializedFrameCallback(scrollBox, function(_, row, data)
+		style(row, data)
+	end, {})
 end
 
--- Guild
-hooksecurefunc("GuildStatus_Update", function()
-	local guildIndex
-	local playerArea = GetRealZoneText()
-	local guildOffset = FauxScrollFrame_GetOffset(GuildListScrollFrame)
-	if FriendsFrame.playerStatusFrame then
-		for i = 1, GUILDMEMBERS_TO_DISPLAY, 1 do
-			guildIndex = guildOffset + i
-			local fullName, _, _, level, class, zone, _, _, online = GetGuildRosterInfo(guildIndex)
-			if fullName and online then
-				local r, g, b = classColor(class, true)
-				_G["GuildFrameButton"..i.."Name"]:SetTextColor(r, g, b)
-				if zone == playerArea then
-					_G["GuildFrameButton"..i.."Zone"]:SetTextColor(0, 1, 0)
-				end
-				local color = GetQuestDifficultyColor(level)
-				_G["GuildFrameButton"..i.."Level"]:SetTextColor(color.r, color.g, color.b)
-				_G["GuildFrameButton"..i.."Class"]:SetTextColor(r, g, b)
-			end
-		end
-	else
-		for i = 1, GUILDMEMBERS_TO_DISPLAY, 1 do
-			guildIndex = guildOffset + i
-			local fullName, _, rankIndex, _, class, _, _, _, online = GetGuildRosterInfo(guildIndex)
-			if fullName and online then
-				local r, g, b = classColor(class, true)
-				_G["GuildFrameGuildStatusButton"..i.."Name"]:SetTextColor(r, g, b)
-				local rankColor = B.RedYellowGreenCurve:Evaluate(Clamp(rankIndex / 10, 0, 1))
-				_G["GuildFrameGuildStatusButton"..i.."Rank"]:SetTextColor(rankColor:GetRGB())
-			end
-		end
+local function ColorLevel(text, level)
+	if not issecretvalue(level) and level then
+		local color = GetQuestDifficultyColor(level)
+		text:SetTextColor(color.r, color.g, color.b)
 	end
+end
+
+-- Blizzard colors names in UpdatePresence. Guild updates can refresh columns alone.
+local function ColorGuildRow(row)
+	local member = row:GetMemberInfo()
+	if not member or issecretvalue(member.presence) then return end
+	if issecretvalue(member.guildRankOrder) or not member.guildRankOrder then return end
+
+	if member.presence == Enum.ClubMemberPresence.Offline then
+		row.Level:SetTextColor(DISABLED_FONT_COLOR:GetRGB())
+		row.Zone:SetTextColor(DISABLED_FONT_COLOR:GetRGB())
+		row.Rank:SetTextColor(DISABLED_FONT_COLOR:GetRGB())
+		return
+	end
+	row.Level:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
+	ColorLevel(row.Level, member.level)
+	if member.presence ~= Enum.ClubMemberPresence.OnlineMobile and not issecretvalue(member.zone) and member.zone and member.zone == GetRealZoneText() then
+		row.Zone:SetTextColor(0, 1, 0)
+	else
+		row.Zone:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
+	end
+	local color = Core.RedYellowGreenCurve:Evaluate(Clamp((member.guildRankOrder - 1) / 10, 0, 1))
+	row.Rank:SetTextColor(color:GetRGB())
+end
+
+EventUtil.ContinueOnAddOnLoaded("Blizzard_Communities", function()
+	local hooked = {}
+	WatchRows(CommunitiesFrame.MemberList.ScrollBox, function(row)
+		if hooked[row] then return end
+		hooked[row] = true
+		hooksecurefunc(row, "RefreshExpandedColumns", ColorGuildRow)
+		ColorGuildRow(row)
+	end)
 end)
 
--- Friends
-local FRIENDS_LEVEL_TEMPLATE = FRIENDS_LEVEL_TEMPLATE:gsub("%%d", "%%s")
-FRIENDS_LEVEL_TEMPLATE = FRIENDS_LEVEL_TEMPLATE:gsub("%$d", "%$s")
+local function ColorFriend(row, data)
+	local name, class, area, level
+	if data.buttonType == FRIENDS_BUTTON_TYPE_WOW then
+		local info = C_FriendList.GetFriendInfoByIndex(data.id)
+		if not info or issecretvalue(info.connected) or not info.connected then return end
+		name, class, area, level = info.name, info.className, info.area, info.level
+	elseif data.buttonType == FRIENDS_BUTTON_TYPE_BNET then
+		local account = C_BattleNet.GetFriendAccountInfo(data.id)
+		local game = account and account.gameAccountInfo
+		if not game or issecretvalue(game.isOnline) or not game.isOnline or game.clientProgram ~= BNET_CLIENT_WOW then return end
+		name, class, area = game.characterName, game.classFilename or game.className, game.areaName
+	else
+		return
+	end
 
-local function friendsFrame()
-	local scrollFrame = FriendsFrameFriendsScrollFrame
-	local buttons = scrollFrame.buttons
-	local playerArea = GetRealZoneText()
-
-	for i = 1, #buttons do
-		local nameText, infoText
-		local button = buttons[i]
-		if button:IsShown() then
-			if button.buttonType == FRIENDS_BUTTON_TYPE_WOW then
-				local info = C_FriendList.GetFriendInfoByIndex(button.id)
-				if info and info.connected then
-					nameText = classColor(info.className)..info.name.."|r, "..format(FRIENDS_LEVEL_TEMPLATE, diffColor(info.level)..info.level.."|r", info.className)
-					if info.area == playerArea then
-						infoText = format("|cff00ff00%s|r", info.area)
-					end
-				end
-			elseif button.buttonType == FRIENDS_BUTTON_TYPE_BNET then
-				local _, presenceName, _, _, _, gameID, client, isOnline = BNGetFriendInfo(button.id)
-				if isOnline and client == BNET_CLIENT_WOW then
-					local _, charName, _, _, _, _, _, class, _, zoneName = BNGetGameAccountInfo(gameID)
-					if presenceName and charName and class then
-						nameText = presenceName.." "..FRIENDS_WOW_NAME_COLOR_CODE.."("..classColor(class)..charName..FRIENDS_WOW_NAME_COLOR_CODE..")"
-						if zoneName == playerArea then
-							infoText = format("|cff00ff00%s|r", zoneName)
-						end
-					end
-				end
-			end
+	-- Retain Blizzard's account name, localized level template and presence text.
+	local text = row.name:GetText()
+	local color = ClassColor(class)
+	if color and not issecretvalue(text) and text and not issecretvalue(name) and name and name ~= "" then
+		local pos = 1
+		if data.buttonType == FRIENDS_BUTTON_TYPE_BNET then
+			pos = text:find("(", 1, true)
+			if not pos then return end
 		end
-
-		if nameText then button.name:SetText(nameText) end
-		if infoText then button.info:SetText(infoText) end
+		local start, finish = text:find(name, pos, true)
+		if start then
+			local tail = text:sub(finish + 1)
+			if not issecretvalue(level) and level then
+				tail = tail:gsub(tostring(level), Core.HexRGB(GetQuestDifficultyColor(level))..level.."|r", 1)
+			end
+			row.name:SetText(text:sub(1, start - 1)..Core.HexRGB(color)..name.."|r"..tail)
+		end
+	end
+	local infoText = row.info:GetText()
+	if not issecretvalue(area) and area and not issecretvalue(infoText) and infoText == area and area == GetRealZoneText() then
+		row.info:SetText("|cff00ff00"..area.."|r")
 	end
 end
-hooksecurefunc(FriendsFrameFriendsScrollFrame, "update", friendsFrame)
-hooksecurefunc("FriendsFrame_UpdateFriends", friendsFrame)
 
--- Whoframe
-local columnTable = {
-	["zone"] = "",
-	["guild"] = "",
-	["race"] = "",
-}
-
-local currentType = "zone"
-hooksecurefunc(C_FriendList, "SortWho", function(sortType)
-	currentType = sortType
+EventUtil.ContinueOnAddOnLoaded("Blizzard_FriendsFrame", function()
+	WatchRows(FriendsListFrame.ScrollBox, ColorFriend)
 end)
 
-local function updateWhoList()
-	local whoOffset = FauxScrollFrame_GetOffset(WhoListScrollFrame)
-	local playerZone = GetRealZoneText()
-	local playerGuild = GetGuildInfo("player")
-	local playerRace = UnitRace("player")
+local function ColorWho(row, data)
+	local info = data.info
+	local color = ClassColor(info.filename) or HIGHLIGHT_FONT_COLOR
+	row.Name:SetTextColor(color.r, color.g, color.b)
+	row.Level:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
+	ColorLevel(row.Level, info.level)
+	local text = row.Variable:GetText()
+	if not issecretvalue(text) and text and text ~= "" and
+		(text == GetRealZoneText() or text == GetGuildInfo("player") or text == UnitRace("player")) then
+		row.Variable:SetTextColor(0, 1, 0)
+	else
+		row.Variable:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
+	end
+end
 
-	for i = 1, WHOS_TO_DISPLAY, 1 do
-		local index = whoOffset + i
-		local nameText = _G["WhoFrameButton"..i.."Name"]
-		local levelText = _G["WhoFrameButton"..i.."Level"]
-		local variableText = _G["WhoFrameButton"..i.."Variable"]
-		local info = C_FriendList.GetWhoInfo(index)
-		if info then
-			local guild, level, race, zone, class = info.fullGuildName, info.level, info.raceStr, info.area, info.filename
-			if zone == playerZone then zone = "|cff00ff00"..zone end
-			if guild == playerGuild then guild = "|cff00ff00"..guild end
-			if race == playerRace then race = "|cff00ff00"..race end
+EventUtil.ContinueOnAddOnLoaded("Blizzard_GroupFinder_VanillaStyle", function()
+	WatchRows(LFGWhoListFrame.ScrollBox, ColorWho)
+end)
 
-			columnTable.zone = zone or ""
-			columnTable.guild = guild or ""
-			columnTable.race = race or ""
-
-			nameText:SetTextColor(classColor(class, true))
-			levelText:SetText(diffColor(level)..level)
-			variableText:SetText(columnTable[currentType])
+-- The scoreboard table builder repopulates and recolors pooled cells on AddRow.
+local function ColorScore(row)
+	local data = row.rowData
+	if issecretvalue(data) or not data or not canaccesstable(data) then return end
+	local color = ClassColor(data.classToken)
+	if not color or not row.cells then return end
+	for _, cell in ipairs(row.cells) do
+		if cell.Populate == PVPCellNameMixin.Populate then
+			cell.text:SetVertexColor(color.r, color.g, color.b)
+			if not issecretvalue(data.name) and data.name then
+				if data.name == DB.MyName then
+					cell.text:SetText("> "..data.name.." <")
+				elseif not issecretvalue(data.faction) then
+					local name, realm = data.name:match("^(.-) %- (.+)$")
+					if realm then
+						local realmColor = data.faction == 1 and "|cff00adf0" or "|cffff1919"
+						cell.text:SetText(name.." - "..realmColor..realm.."|r")
+					end
+				end
+			end
+			return
 		end
 	end
 end
-hooksecurefunc("WhoList_Update", updateWhoList)
 
--- Battlefield board
-local SCORE_BUTTONS_MAX = SCORE_BUTTONS_MAX or 20
-
-hooksecurefunc("WorldStateScoreFrame_Update", function()
-	local offset = FauxScrollFrame_GetOffset(WorldStateScoreScrollFrame)
-
-	for i = 1, SCORE_BUTTONS_MAX do
-		local index = offset + i
-		local fullName, _, _, _, _, faction, _, _, class = GetBattlefieldScore(index)
-		if fullName then
-			local name, realm = strsplit(" - ", fullName)
-			name = classColor(class)..name.."|r"
-			if fullName == DB.MyName then name = "> "..name.." <" end
-
-			if realm then
-				local color = "|cffff1919"
-				if faction == 1 then color = "|cff00adf0" end
-				realm = color..realm.."|r"
-				name = name.." - "..realm
-			end
-
-			local button = _G["WorldStateScoreButton"..i]
-			if button then
-				button.name.text:SetText(name)
-			end
-		end
-	end
+EventUtil.ContinueOnAddOnLoaded("Blizzard_PVPMatch", function()
+	hooksecurefunc(PVPMatchScoreboard.tableBuilder, "AddRow", function(_, row)
+		ColorScore(row)
+	end)
+	PVPMatchScoreboard.ScrollBox:ForEachFrame(ColorScore)
 end)

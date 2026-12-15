@@ -2,146 +2,113 @@ local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
 local module = Core:GetModule("Chat")
 
-local strfind, strmatch, strsub, gsub = string.find, string.match, string.sub, string.gsub
-local strsplit, strlen = string.split, string.len
+local initialized
+local linkType = "lauringurl"
+local endings = {H = "|h", T = "|t", A = "|a"}
+local patterns = {
+	"%a+://[%w_/%.%?%%=~&'%-:#%+]+",
+	"www%.[%w_/%.%?%%=~&'%-:#%+]+",
+	"[_%w%.~%-]+@[_%w%-]+%.[_%w%.%-]+",
+	"%d%d?%d?%.%d%d?%d?%.%d%d?%d?%.%d%d?%d?:%d%d?%d?%d?%d?",
+	"%d%d?%d?%.%d%d?%d?%.%d%d?%d?%.%d%d?%d?",
+	"[%w_%-]+%.[%w_%-]+%.[%w_%-]+:%d%d%d?%d?%d?",
+	"[%w_%-]+%.[%w_%-]+:%d%d%d?%d?%d?",
+}
 
-local InviteToGroup = InviteToGroup
-local BNGetGameAccountInfo, BNGetFriendInfoByID = BNGetGameAccountInfo, BNGetFriendInfoByID
-
-local foundurl = false
-
-local function convertLink(text, value)
-	return "|Hurl:"..tostring(value).."|h"..DB.InfoColor..text.."|r|h"
-end
-
-local function highlightURL(_, url)
-	foundurl = true
-	return " "..convertLink("["..url.."]", url).." "
-end
-
-function module:SearchForURL(text, ...)
-	foundurl = false
-
-	if strfind(text, "%pTInterface%p+") or strfind(text, "%pTINTERFACE%p+") then
-		foundurl = true
-	end
-
-	if not foundurl then
-		--192.168.1.1:1234
-		text = gsub(text, "(%s?)(%d%d?%d?%.%d%d?%d?%.%d%d?%d?%.%d%d?%d?:%d%d?%d?%d?%d?)(%s?)", highlightURL)
-	end
-	if not foundurl then
-		--192.168.1.1
-		text = gsub(text, "(%s?)(%d%d?%d?%.%d%d?%d?%.%d%d?%d?%.%d%d?%d?)(%s?)", highlightURL)
-	end
-	if not foundurl then
-		--www.teamspeak.com:3333
-		text = gsub(text, "(%s?)([%w_-]+%.?[%w_-]+%.[%w_-]+:%d%d%d?%d?%d?)(%s?)", highlightURL)
-	end
-	if not foundurl then
-		--http://www.google.com
-		text = gsub(text, "(%s?)(%a+://[%w_/%.%?%%=~&-'%-]+)(%s?)", highlightURL)
-	end
-	if not foundurl then
-		--www.google.com
-		text = gsub(text, "(%s?)(www%.[%w_/%.%?%%=~&-'%-]+)(%s?)", highlightURL)
-	end
-	if not foundurl then
-		--lol@lol.com
-		text = gsub(text, "(%s?)([_%w-%.~-]+@[_%w-]+%.[_%w-%.]+)(%s?)", highlightURL)
-	end
-
-	self.am(self, text, ...)
-end
-
-function module:HyperlinkShowHook(link, _, button)
-	local type, value = strmatch(link, "(%a+):(.+)")
-	local hide
-	if button == "LeftButton" and IsModifierKeyDown() then
-		if type == "player" then
-			local unit = strmatch(value, "([^:]+)")
-			if IsAltKeyDown() then
-				InviteToGroup(unit)
-				hide = true
-			elseif IsControlKeyDown() then
-				C_GuildInfo.Invite(unit)
-				hide = true
-			end
-		elseif type == "BNplayer" then
-			local _, bnID = strmatch(value, "([^:]*):([^:]*):")
-			if not bnID then return end
-			local _, _, _, _, _, gameID = BNGetFriendInfoByID(bnID)
-			if gameID and CanCooperateWithGameAccount(gameID) then
-				if IsAltKeyDown() then
-					BNInviteFriend(gameID)
-					hide = true
-				elseif IsControlKeyDown() then
-					local _, charName, _, realmName = BNGetGameAccountInfo(gameID)
-					C_GuildInfo.Invite(charName.."-"..realmName)
-					hide = true
-				end
-			end
-		end
-	elseif type == "url" then
-		local eb = LAST_ACTIVE_CHAT_EDIT_BOX or _G[self:GetName().."EditBox"]
-		if eb then
-			eb:Show()
-			eb:SetText(value)
-			eb:SetFocus()
-			eb:HighlightText()
+local function HighlightWord(word)
+	if not word:find(".", 1, true) and not word:find("://", 1, true) then return end
+	for _, pattern in ipairs(patterns) do
+		local first, last = word:find(pattern)
+		if first then
+			local url = word:sub(first, last)
+			return word:sub(1, first - 1).."|H"..linkType..":"..url.."|h"..DB.InfoColor.."["..url.."]|r|h"..word:sub(last + 1)
 		end
 	end
+end
 
-	if hide then ChatEdit_ClearChat(ChatFrame1.editBox) end
+local function FormatText(text)
+	if not text:find(".", 1, true) and not text:find("://", 1, true) then return text end
+	return (text:gsub("[^%s|]+", HighlightWord))
+end
+
+-- Keep hyperlink payloads, labels, textures and atlases out of URL detection.
+function module.SearchForURL(text)
+	if not text:find(".", 1, true) and not text:find("://", 1, true) then return text end
+	local result, pos = "", 1
+	while true do
+		local first, _, kind = text:find("|([HTAc])", pos)
+		if not first then break end
+		local marker = endings[kind]
+		local finish = kind == "c" and first + 8 or text:find(marker, first + 2, true)
+		if finish and kind == "H" then finish = text:find(marker, finish + 2, true) end
+		if not finish then return result..text:sub(pos) end
+		local markup = text:sub(first, finish + 1)
+		if markup:sub(1, 10) == "|Hchannel:" then
+			markup = markup:gsub("|h%[(%d+)%..-%]|h$", "|h[%1]|h")
+		end
+		result = result..FormatText(text:sub(pos, first - 1))..markup
+		pos = finish + 2
+	end
+	return result..FormatText(text:sub(pos))
+end
+
+local function CopyURL(_, _, data, context)
+	local value = data.options
+	if issecretvalue(value) or value == "" then return end
+	local editBox = ChatFrameUtil.ChooseBoxForSend(context.frame)
+	ChatFrameUtil.ActivateChat(editBox)
+	editBox:SetText(value)
+	editBox:HighlightText()
+end
+
+local function HandleInvite(link)
+	local kind, value = LinkUtil.SplitLinkData(link)
+	if kind ~= "player" and kind ~= "BNplayer" then return end
+
+	local name, id = strsplit(":", value)
+	if kind == "BNplayer" then
+		local accountID = tonumber(id)
+		local account = accountID and C_BattleNet.GetAccountInfoByID(accountID)
+		if not account or not CanCooperateWithGameAccount(account) then return end
+		local game = account.gameAccountInfo
+		if IsAltKeyDown() then
+			C_BattleNet.InviteFriend(game.gameAccountID)
+		elseif game.characterName and game.realmName then
+			C_GuildInfo.Invite(game.characterName.."-"..game.realmName)
+		end
+	elseif IsAltKeyDown() then
+		C_PartyInfo.InviteUnit(name)
+	else
+		C_GuildInfo.Invite(name)
+	end
+	local editBox = ChatFrameUtil.GetActiveWindow()
+	local draft = editBox and editBox:GetText()
+	if not issecretvalue(draft) and draft == "" then editBox:ClearChat() end
 end
 
 function module.SetItemRefHook(link, _, button)
-	if strsub(link, 1, 6) == "player" and button == "LeftButton" and IsModifiedClick("CHATLINK") then
-		if not StaticPopup_Visible("ADD_IGNORE") and not StaticPopup_Visible("ADD_FRIEND") and not StaticPopup_Visible("ADD_GUILDMEMBER") and not StaticPopup_Visible("ADD_RAIDMEMBER") and not StaticPopup_Visible("CHANNEL_INVITE") and not ChatEdit_GetActiveWindow() then
-			local namelink, fullname
-			if strsub(link, 7, 8) == "GM" then
-				namelink = strsub(link, 10)
-			elseif strsub(link, 7, 15) == "Community" then
-				namelink = strsub(link, 17)
-			else
-				namelink = strsub(link, 8)
-			end
-			if namelink then fullname = strsplit(":", namelink) end
-
-			if fullname and strlen(fullname) > 0 then
-				local name, server = strsplit("-", fullname)
-				if server and server ~= DB.MyRealm then name = fullname end
-
-				if MailFrame and MailFrame:IsShown() then
-					MailFrameTab_OnClick(nil, 2)
-					SendMailNameEditBox:SetText(name)
-					SendMailNameEditBox:HighlightText()
-				elseif ChatEdit_GetActiveWindow() then
-					ChatEdit_InsertLink(name)
-				end
-			end
-		end
+	if issecretvalue(link) or issecretvalue(button) or not link or button ~= "LeftButton" then return end
+	if IsAltKeyDown() or IsControlKeyDown() then
+		HandleInvite(link)
+		return
 	end
+	if not MailFrame or not MailFrame:IsShown() or not IsModifiedClick("CHATLINK") or ChatFrameUtil.GetActiveWindow() then return end
+	if StaticPopup_Visible("ADD_IGNORE") or StaticPopup_Visible("ADD_FRIEND") or StaticPopup_Visible("ADD_GUILDMEMBER")
+		or StaticPopup_Visible("ADD_RAIDMEMBER") or StaticPopup_Visible("CHANNEL_INVITE") then return end
+
+	local kind, value = LinkUtil.SplitLinkData(link)
+	if kind ~= "player" and kind ~= "playerGM" and kind ~= "playerCommunity" then return end
+	local fullname = strsplit(":", value)
+	if not fullname or fullname == "" then return end
+	local name, server = strsplit("-", fullname)
+	MailFrameTab_OnClick(nil, 2)
+	SendMailNameEditBox:SetText(server and server ~= DB.MyRealm and fullname or name)
+	SendMailNameEditBox:HighlightText()
 end
 
 function module:UrlCopy()
-	for i = 1, NUM_CHAT_WINDOWS do
-		if i ~= 2 then
-			local chatFrame = _G["ChatFrame"..i]
-			chatFrame.am = chatFrame.AddMessage
-			chatFrame.AddMessage = self.SearchForURL
-		end
-	end
-
-	local orig = ItemRefTooltip.SetHyperlink
-	function ItemRefTooltip:SetHyperlink(link, ...)
-		if link and strsub(link, 0, 3) == "url" then return end
-
-		return orig(self, link, ...)
-	end
-
-	if ChatFrame_OnHyperlinkShow then -- isNewPatch, needs review
-		hooksecurefunc("ChatFrame_OnHyperlinkShow", self.HyperlinkShowHook)
-	end
+	if initialized then return end
+	initialized = true
+	LinkUtil.RegisterLinkHandler(linkType, CopyURL)
 	hooksecurefunc("SetItemRef", self.SetItemRefHook)
 end

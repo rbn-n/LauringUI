@@ -2,9 +2,7 @@ local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
 local module = Core:RegisterModule("Chat")
 
-local BNGetFriendInfoByID, BNGetGameAccountInfo, InviteToGroup = BNGetFriendInfoByID, BNGetGameAccountInfo, InviteToGroup
-local GetItemStats = GetItemStats
-
+local initialized
 local maxLines = 2048
 local chatEditboxes = {}
 
@@ -24,7 +22,9 @@ local sockets = {
 
 function module.IsItemWithGem(link)
 	local text = ""
-	local stats = GetItemStats(link)
+	if issecretvalue(link) or not link then return text end
+	local stats = C_Item.GetItemStats(link)
+	if not stats then return text end
 	for stat, count in pairs(stats) do
 		local socket = strmatch(stat, "EMPTY_SOCKET_(%S+)")
 		if socket and sockets[socket] then
@@ -197,7 +197,6 @@ function module:ReskinChat()
 	for i = 1, NUM_CHAT_WINDOWS do
 		local chatframe = _G["ChatFrame"..i]
 		module.SkinChatFrame(chatframe)
-		ChatFrame_RemoveMessageGroup(chatframe, "CHANNEL")
 	end
 
 	hooksecurefunc("FCF_OpenTemporaryWindow", function()
@@ -205,6 +204,7 @@ function module:ReskinChat()
 			local frame = _G[chatFrameName]
 			if frame.isTemporary then
 				module.SkinChatFrame(frame)
+				module:InstallMessageHandler(frame)
 			end
 		end
 	end)
@@ -217,21 +217,24 @@ end
 
 function module.OnChatWhisper(event, ...)
 	local msg, author, _, _, _, _, _, _, _, _, _, guid, presenceID = ...
+	if issecretvalue(msg) or issecretvalue(author) or issecretvalue(guid) or issecretvalue(presenceID) or not msg then return end
+	if IsInGroup() and not UnitIsGroupLeader("player") and not UnitIsGroupAssistant("player") then return end
+
+	local keyword = strlower(msg)
 	for word in pairs(whisperList) do
-		if (not IsInGroup() or UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) and strlower(msg) == strlower(word) then
+		if keyword == strlower(word) then
+			local guildOnly = Config.DB.Chat.WhisperInviteGuildOnly
 			if event == "CHAT_MSG_BN_WHISPER" then
-				local gameID = select(6, BNGetFriendInfoByID(presenceID))
-				if gameID then
-					local _, charName, _, realmName = BNGetGameAccountInfo(gameID)
-					if CanCooperateWithGameAccount(gameID) and (not Config.DB["Chat"]["WhisperInviteGuildOnly"] or module:IsUnitInGuild(charName.."-"..realmName)) then
-						BNInviteFriend(gameID)
-					end
+				local account = presenceID and C_BattleNet.GetAccountInfoByID(presenceID)
+				if not account or not CanCooperateWithGameAccount(account) then return end
+				local game = account.gameAccountInfo
+				if not guildOnly or (not issecretvalue(game.playerGuid) and game.playerGuid and IsGuildMember(game.playerGuid)) then
+					C_BattleNet.InviteFriend(game.gameAccountID)
 				end
-			else
-				if not Config.DB["Chat"]["WhisperInviteGuildOnly"] or IsGuildMember(guid) then
-					InviteToGroup(author)
-				end
+			elseif author and (not guildOnly or (guid and IsGuildMember(guid))) then
+				C_PartyInfo.InviteUnit(author)
 			end
+			return
 		end
 	end
 end
@@ -251,7 +254,7 @@ local function SetFontForExtraElementsInChatTabMenu()
 		end
 
 		local function SetSelected(height)
-			FCF_SetChatWindowFontSize(nil, FCF_GetChatFrameByID(CURRENT_CHAT_FRAME_ID), height)
+			FCF_SetChatWindowFontSize(nil, FCF_GetCurrentChatFrame(), height)
 		end
 
 		Menu.ModifyMenu("MENU_FCF_TAB", function(self, rootDescription, data)
@@ -370,6 +373,8 @@ local function ConfigureChatWindows()
 end
 
 function module:OnLogin()
+	if initialized then return end
+	initialized = true
 	--ConfigureChatWindows()
 	self:ReskinChat()
 

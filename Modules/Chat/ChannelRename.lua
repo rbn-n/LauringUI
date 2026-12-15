@@ -2,11 +2,12 @@ local _, ns = ...
 local Core, Config, L, DB = unpack(ns)
 local module = Core:GetModule("Chat")
 
-local gsub, strfind, strmatch = string.gsub, string.find, string.match
-local BetterDate, time, date, GetCVarBool = BetterDate, time, date, GetCVarBool
-local INTERFACE_ACTION_BLOCKED = INTERFACE_ACTION_BLOCKED
-local C_DateAndTime_GetCurrentCalendarTime = C_DateAndTime.GetCurrentCalendarTime
-local CHAT_TIMESTAMP_FORMAT = CHAT_TIMESTAMP_FORMAT
+local gsub = string.gsub
+local BetterDate = TimeUtil.BetterDate
+local originalAddMessage = {}
+local timestampPrefix = "^"..DB.GreyColor.."%[%d%d?:%d%d[^%]]*%] |r"
+local initialized
+local lastTime, lastFormat, lastLocal, lastNative, stamp, nativeStamp
 
 local timestampFormat = {
 	[2] = "[%I:%M %p] ",
@@ -15,47 +16,63 @@ local timestampFormat = {
 	[5] = "[%H:%M:%S] ",
 }
 
-local function GetCurrentTime()
-	local locTime = time()
-	local realmTime = not GetCVarBool("timeMgrUseLocalTime") and C_DateAndTime_GetCurrentCalendarTime()
-	if realmTime then
-		realmTime.day = realmTime.monthDay
-		realmTime.min = realmTime.minute
-		realmTime.sec = date("%S") -- no sec value for realm time
-		realmTime = time(realmTime)
+local function AddTimestamp(text, format)
+	local now = time()
+	local useLocal = GetCVarBool("timeMgrUseLocalTime")
+	local native = ChatFrameUtil.GetTimestampFormat()
+	if now ~= lastTime or format ~= lastFormat or useLocal ~= lastLocal or native ~= lastNative then
+		local displayTime = now
+		if not useLocal then
+			local calendar = C_DateAndTime.GetCurrentCalendarTime()
+			displayTime = time({
+				year = calendar.year, month = calendar.month, day = calendar.monthDay,
+				hour = calendar.hour, min = calendar.minute, sec = tonumber(date("%S", now)),
+			})
+		end
+		stamp = DB.GreyColor..BetterDate(format, displayTime).."|r"
+		nativeStamp = native and BetterDate(native, now)
+		lastTime, lastFormat, lastLocal, lastNative = now, format, useLocal, native
 	end
 
-	return locTime, realmTime
+	if nativeStamp and text:sub(1, #nativeStamp) == nativeStamp then
+		text = text:sub(#nativeStamp + 1)
+	end
+	return stamp..text
 end
 
 function module:UpdateChannelNames(text, ...)
-	if strfind(text, INTERFACE_ACTION_BLOCKED) then return end
+	local send = originalAddMessage[self]
+	if issecretvalue(text) or type(text) ~= "string" or text == "" or text:find("|K", 1, true) then
+		return send(self, text, ...)
+	end
+
+	local format = timestampFormat[LauringUIAccountDB.TimestampFormat]
+	if format and text:find(timestampPrefix) then
+		return send(self, text, ...)
+	end
+	if format then text = AddTimestamp(text, format) end
+	text = module.SearchForURL(text)
 
 	local r, g, b = ...
-	if Config.DB["Chat"]["WhisperColor"] and strfind(text, L["Tell"].." |H[BN]*player.+%]") then
-		r, g, b = r*.7, g*.7, b*.7
+	if Config.DB.Chat.WhisperColor and not issecretvalue(r) and not issecretvalue(g) and not issecretvalue(b)
+		and r and g and b and text:find(L["Tell"].." |H[BN]*player.+%]") then
+		return send(self, text, r*.7, g*.7, b*.7, select(4, ...))
 	end
+	return send(self, text, ...)
+end
 
-	if LauringUIAccountDB["TimestampFormat"] > 1 then
-		local locTime, realmTime = GetCurrentTime()
-		local oldTimeStamp = CHAT_TIMESTAMP_FORMAT and gsub(BetterDate(CHAT_TIMESTAMP_FORMAT, locTime), "%[([^]]*)%]", "%%[%1%%]")
-		if oldTimeStamp then
-			text = gsub(text, oldTimeStamp, "")
-		end
-		local timeStamp = BetterDate(DB.GreyColor..timestampFormat[LauringUIAccountDB["TimestampFormat"]].."|r", realmTime or locTime)
-		text = timeStamp..text
+function module:InstallMessageHandler(frame)
+	if frame ~= ChatFrame2 and not originalAddMessage[frame] then
+		originalAddMessage[frame] = frame.AddMessage
+		frame.AddMessage = module.UpdateChannelNames
 	end
-
-	return self.oldAddMsg(self, gsub(text, "|h%[(%d+)%..-%]|h", "|h[%1]|h"), r, g, b)
 end
 
 function module:ChannelRename()
+	if initialized then return end
+	initialized = true
 	for i = 1, NUM_CHAT_WINDOWS do
-		if i ~= 2 then
-			local chatFrame = _G["ChatFrame"..i]
-			chatFrame.oldAddMsg = chatFrame.AddMessage
-			chatFrame.AddMessage = module.UpdateChannelNames
-		end
+		self:InstallMessageHandler(_G["ChatFrame"..i])
 	end
 
 	--online/offline info
