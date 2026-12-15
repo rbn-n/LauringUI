@@ -36,37 +36,6 @@ function module:CombatPulse()
 	Core:RegisterEvent("PLAYER_REGEN_DISABLED", updateMinimapAnim)
 end
 
-function module:WhoPingsMyMap()
-	if not Config.DB["Minimap"]["ShowWhoPings"] then return end
-
-	local f = CreateFrame("Frame", nil, Minimap)
-	f:SetAllPoints()
-	f.text = Core.CreateFS(f, 12, "", false, "TOP", 0, -3)
-
-	local anim = f:CreateAnimationGroup()
-	anim:SetScript("OnPlay", function() f:SetAlpha(1) end)
-	anim:SetScript("OnFinished", function() f:SetAlpha(0) end)
-	anim.fader = anim:CreateAnimation("Alpha")
-	anim.fader:SetFromAlpha(1)
-	anim.fader:SetToAlpha(0)
-	anim.fader:SetDuration(3)
-	anim.fader:SetSmoothing("OUT")
-	anim.fader:SetStartDelay(3)
-
-	-- Callback events omit the event name. Blizzard owns the ping marker and sound.
-	Event.RegisterCallback("MINIMAP_PING", function(unit)
-		if issecretvalue(unit) or not unit or unit == "player" then return end
-		local class = select(2, UnitClass(unit))
-		local name = GetUnitName(unit)
-		if issecretvalue(name) or not name or issecretvalue(class) or not class then return end
-		local r, g, b = Core:ClassColor(class)
-		anim:Stop()
-		f.text:SetText(name)
-		f.text:SetTextColor(r, g, b)
-		anim:Play()
-	end)
-end
-
 function module:ShowCalendar()
 	if not Config.DB["Minimap"]["Enable"] then return end
 	GameTimeFrame:SetShown(Config.DB["Minimap"]["ShowCalendar"])
@@ -440,5 +409,4 @@ function module:OnLogin()
 		LibDBIcon10_TownsfolkTracker:DisableDrawLayer("OVERLAY")
 		LibDBIcon10_TownsfolkTracker:DisableDrawLayer("BACKGROUND")
 	end
-	self:WhoPingsMyMap()
 end
