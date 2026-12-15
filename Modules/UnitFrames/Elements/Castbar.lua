@@ -3,8 +3,6 @@ local Core, Config, L, DB = unpack(ns)
 
 local UF = Core:GetModule("UnitFrames")
 
-local x1, x2, y1, y2 = unpack(DB.TexCoord)
-
 local CastbarCompleteColor = {.1, .8, 0}
 local CastbarFailColor = {1, .1, 0}
 
@@ -194,7 +192,7 @@ local function CreateAndUpdateBarTicks(bar, numTicks)
 	end
 
 	if numTicks and numTicks > 0 then
-		local width, height = bar:GetSize()
+		local width, height = Config.DB.Castbars.PlayerWidth, Config.DB.Castbars.PlayerHeight
 		local delta = width / numTicks
 		for i = 1, numTicks-1 do
 			if not ticks[i] then
@@ -303,21 +301,26 @@ local function CreateSpark(castbar)
 	castbar.Spark:SetPoint("BOTTOMRIGHT", castbar:GetStatusBarTexture(), "BOTTOMRIGHT", 10, -10)
 end
 
-local function CreateIcon(castbar, mystyle)
+local function CreateIcon(castbar, mystyle, height)
 	castbar.Icon = castbar:CreateTexture(nil, "ARTWORK")
 	if mystyle == "Focus" then
 		castbar.Icon:SetSize(50, 50)
 		castbar.Icon:SetPoint("BOTTOMLEFT", castbar, "BOTTOMRIGHT", 4, 0)
+	elseif mystyle == "Nameplate" then
+		local iconSize = height * 2 + 5
+		castbar.Icon:SetSize(iconSize, iconSize)
+		castbar.Icon:SetPoint("BOTTOMRIGHT", castbar, "BOTTOMLEFT", -5, 0)
+		castbar.glowFrame = Core.CreateGlowFrame(castbar, iconSize)
+		castbar.glowFrame:SetPoint("CENTER", castbar.Icon)
 	else
-		castbar.Icon:SetSize(castbar:GetHeight(), castbar:GetHeight())
+		castbar.Icon:SetSize(height, height)
 		castbar.Icon:SetPoint("BOTTOMRIGHT", castbar, "BOTTOMLEFT", -3, 0)
 	end
 
-	castbar.Icon:SetTexCoord(x1, x2, y1, y2)
-	Core.SetBD(castbar.Icon)
+	UF:StyleAuraIcon(castbar, true)
 end
 
--- Nameplate dimensions can be secret during a cast. Stretch each edge by
+-- Castbar dimensions can be secret during a cast. Stretch each edge by
 -- anchoring it to the bar so BackdropTemplate never measures it.
 local function AddBarEdge(bar, from, x1, y1, to, x2, y2)
 	local edge = bar:CreateTexture(nil, "BACKGROUND")
@@ -338,8 +341,9 @@ local function CreateSafeZone(castbar)
 	castbar.channelTicks = {}
 end
 
-local function CreateBarMover(bar, text, value, anchor)
-	local mover = Core.Mover(bar, text, value, anchor, bar:GetHeight() + bar:GetWidth() + 3, bar:GetHeight() + 3)
+local function CreateBarMover(bar, mystyle, width, height)
+	local key = mystyle.."Castbar"
+	local mover = Core.Mover(bar, L[mystyle.." Castbar"], key, Config.UFs[key], width + height + 3, height + 3)
 	bar:ClearAllPoints()
 	bar:SetPoint("RIGHT", mover)
 	bar.mover = mover
@@ -349,7 +353,7 @@ local function UpdateNameplateSpellTarget(self, _, unit)
 	UpdateSpellTarget(self.Castbar, unit)
 end
 
-local function SetupNameplateSpecifics(frame, castbar, name, timer)
+local function CreateBarBackdrop(castbar)
 	local background = castbar:CreateTexture(nil, "BACKGROUND")
 	background:SetAllPoints()
 	background:SetColorTexture(.1, .1, .1, .6)
@@ -357,7 +361,9 @@ local function SetupNameplateSpecifics(frame, castbar, name, timer)
 	AddBarEdge(castbar, "BOTTOMLEFT", -1, 0, "BOTTOMRIGHT", 1, -1)
 	AddBarEdge(castbar, "TOPLEFT", -1, 0, "BOTTOMLEFT", 0, 0)
 	AddBarEdge(castbar, "TOPRIGHT", 0, 0, "BOTTOMRIGHT", 1, 0)
+end
 
+local function SetupNameplateSpecifics(frame, castbar, name, timer)
 	name:SetPoint("TOPLEFT", castbar, "LEFT", 0, -1)
 	timer:SetPoint("TOPRIGHT", castbar, "RIGHT", 0, -1)
 
@@ -367,11 +373,6 @@ local function SetupNameplateSpecifics(frame, castbar, name, timer)
 	shield:SetPoint("TOP", castbar, "CENTER", 0, -1)
 	castbar.Shield = shield
 
-	local iconSize = Config.DB.Nameplates.PlateHeight * 2 + 5
-	castbar.Icon = castbar:CreateTexture(nil, "ARTWORK")
-	castbar.Icon:SetSize(iconSize, iconSize)
-	castbar.Icon:SetPoint("BOTTOMRIGHT", castbar, "BOTTOMLEFT", -5, 0)
-	UF:StyleAuraIcon(castbar, true)
 	castbar.timeToHold = .5
 	-- Finish even if the pinned hold countdown lands exactly on zero.
 	local fade = castbar:CreateAnimationGroup()
@@ -383,9 +384,6 @@ local function SetupNameplateSpecifics(frame, castbar, name, timer)
 	fade:SetScript("OnFinished", function() castbar:Hide() end)
 	castbar.failureFade = fade
 	castbar.majorSpells = Core:GetModule("Nameplates").MajorSpells
-
-	castbar.glowFrame = Core.CreateGlowFrame(castbar, iconSize)
-	castbar.glowFrame:SetPoint("CENTER", castbar.Icon)
 
 	local spellTarget = Core.CreateFS(castbar, Config.DB["Nameplates"]["NameTextSize"] + 3)
 	spellTarget:ClearAllPoints()
@@ -407,33 +405,36 @@ function UF:CreateCastbar(frame)
 	castbar:SetStatusBarColor(.3, .7, 1)
 
 	CreateSpark(castbar)
+	local height
 	if mystyle == "Boss" or mystyle == "Arena" then
 		castbar:SetPoint("TOPLEFT", frame.Power, "BOTTOMLEFT", 0, -3)
 		castbar:SetPoint("TOPRIGHT", frame.Power, "BOTTOMRIGHT", 0, -3)
-		castbar:SetHeight(10)
-		castbar:SetWidth(frame:GetWidth() - 22)
+		height = 10
+		castbar:SetWidth(Config.DB.UFs[mystyle.."Width"] - 22)
 	elseif mystyle == "Nameplate" then
 		castbar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -5)
 		castbar:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -5)
-		castbar:SetHeight(Config.DB.Nameplates.PlateHeight)
+		height = Config.DB.Nameplates.PlateHeight
 	else
-		castbar:SetHeight(Config.DB.Castbars[mystyle.."Height"])
-		castbar:SetWidth(Config.DB.Castbars[mystyle.."Width"])
+		local width = Config.DB.Castbars[mystyle.."Width"]
+		height = Config.DB.Castbars[mystyle.."Height"]
+		castbar:SetWidth(width)
 		castbar:SetFrameLevel(10)
-		CreateBarMover(castbar, L[mystyle.." Castbar"], mystyle.."Castbar", Config.UFs[mystyle.."Castbar"])
+		CreateBarMover(castbar, mystyle, width, height)
 	end
+	castbar:SetHeight(height)
 
 	local timer = Core.CreateFS(castbar, 12, "", false, "RIGHT", -2, 0)
 	local name = Core.CreateFS(castbar, 12, "", false, "LEFT", 2, 0)
 	name:SetPoint("RIGHT", timer, "LEFT", -5, 0)
 	name:SetJustifyH("LEFT")
 
+	CreateBarBackdrop(castbar)
+	CreateIcon(castbar, mystyle, height)
 	if mystyle == "Nameplate" then
 		SetupNameplateSpecifics(frame, castbar, name, timer)
-	else
-		CreateIcon(castbar, mystyle)
-		Core:CreateBorder(castbar, 1)
-		if mystyle == "Player" then CreateSafeZone(castbar) end
+	elseif mystyle == "Player" then
+		CreateSafeZone(castbar)
 	end
 
 	timer.binding = C_DurationUtil.CreateDurationTextBinding()
