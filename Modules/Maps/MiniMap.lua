@@ -36,9 +36,31 @@ function module:CombatPulse()
 	Core:RegisterEvent("PLAYER_REGEN_DISABLED", updateMinimapAnim)
 end
 
+local recycleButton
+local recycleCropSize = 43
+
+local function positionControls()
+	-- The coordinates and recycling button inherit different scales.
+	local pixel = Config.PixelMultiplexer * UIParent:GetEffectiveScale()
+	local coords = MinimapCluster.MinimapContainer.PlayerCoords
+	local coordPixel = pixel / coords:GetEffectiveScale()
+	coords:ClearAllPoints()
+	coords:SetPoint("BOTTOM", Minimap, "BOTTOM", 0, 4 * coordPixel)
+	coords.CoordText:SetShadowOffset(coordPixel, -coordPixel)
+
+	if recycleButton then
+		-- Include the crop's one-texel margin in the three-pixel visible inset.
+		local margin = recycleButton:GetWidth() / recycleCropSize
+		local inset = math.max(0, 3 * pixel / recycleButton:GetEffectiveScale() - margin)
+		recycleButton:ClearAllPoints()
+		recycleButton:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", -inset, inset)
+	end
+end
+
 function module:ShowCalendar()
 	if not Config.DB["Minimap"]["Enable"] then return end
-	GameTimeFrame:SetShown(Config.DB["Minimap"]["ShowCalendar"])
+	-- Keep the existing GUI callback without exposing the native button.
+	GameTimeFrame:Hide()
 end
 
 function module:HandleTracking()
@@ -134,6 +156,7 @@ local function positionMap()
 	positionIndicators()
 	AddonCompartmentFrame:ClearAllPoints()
 	AddonCompartmentFrame:SetPoint("TOPRIGHT", Minimap, "TOPRIGHT", -3, -3)
+	positionControls()
 end
 
 local function setupMapControls()
@@ -156,17 +179,28 @@ local function setupMapControls()
 	Minimap.ZoomOut:SetAlpha(0)
 	Minimap.ZoomOut:EnableMouse(false)
 
-	GameTimeFrame:ClearAllPoints()
-	GameTimeFrame:SetPoint("RIGHT", Minimap, "BOTTOMRIGHT", -3, 24)
-	GameTimeFrame:SetFrameLevel(Minimap:GetFrameLevel() + 2)
+	local coords = cluster.MinimapContainer.PlayerCoords
+	local font, _, flags = coords.CoordText:GetFont()
+	coords.CoordText:SetFont(font, 14, flags)
+	coords.CoordText:SetShadowColor(0, 0, 0, 1)
+	coords:SetHeight(18)
+	coords:SetFrameLevel(Minimap:GetFrameLevel() + 1)
+
+	module:ShowCalendar()
+	GameTimeFrame:HookScript("OnShow", hideControl)
+	cluster.DielFrame:Hide()
+	cluster.DielFrame:HookScript("OnShow", hideControl)
 	cluster.IndicatorFrame:SetFrameLevel(Minimap:GetFrameLevel() + 1)
 	AddonCompartmentFrame:SetFrameLevel(Minimap:GetFrameLevel() + 2)
 
 	cluster:SetWidthPadding(0)
 	cluster:MarkIgnoreInLayout(tracking, cluster.GamepadButtons, GameTimeFrame, AddonCompartmentFrame, cluster.IndicatorFrame)
-	positionMap()
 	hooksecurefunc(cluster, "SetHeaderUnderneath", positionMap)
 	hooksecurefunc("MiniMapIndicatorFrame_UpdatePosition", positionIndicators)
+	Core:RegisterEvent("UI_SCALE_CHANGED", function()
+		-- Let Core finish recalculating PixelMultiplexer first.
+		C_Timer_After(0, positionControls)
+	end)
 end
 
 local function applyMapAppearance()
@@ -200,14 +234,20 @@ function module:RecycleBin()
 	end
 
 	local button = CreateFrame("Button", "RecycleBinToggleButton", Minimap)
-	-- Match the original 32px tracking template without depending on its visibility.
+	recycleButton = button
 	button:SetSize(32, 32)
-	button:SetPoint("BOTTOMRIGHT", GameTimeFrame, "BOTTOMLEFT", -2, 0)
+	positionControls()
 	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	button.Icon = button:CreateTexture(nil, "ARTWORK")
 	button.Icon:SetAllPoints()
 	button.Icon:SetTexture(DB.RecycleBinTexture)
 	button:SetHighlightTexture(DB.RecycleBinTexture)
+	-- ReportLagIcon-Loot is 64x64. Its half-opacity bounds are x=11..51, y=13..48.
+	-- Crop both layers to the same square, leaving one texel at the right and bottom.
+	local left, top = 10 / 64, 7 / 64
+	local span = recycleCropSize / 64
+	button.Icon:SetTexCoord(left, left + span, top, top + span)
+	button:GetHighlightTexture():SetTexCoord(left, left + span, top, top + span)
 	button.title = DB.InfoColor..L["Minimap RecycleBin"]
 	button:SetFrameLevel(999)
 	Core.AddTooltip(button, "ANCHOR_LEFT")
@@ -386,6 +426,7 @@ function module:UpdateMinimapScale()
 	MinimapCluster.MinimapContainer:SetSize(size * scale, size * scale)
 	Minimap:SetSize(size, size)
 	Minimap:SetScale(scale)
+	positionMap()
 	MinimapCluster:Layout()
 end
 
@@ -399,7 +440,6 @@ function module:OnLogin()
 	applyMapAppearance()
 	hooksecurefunc(MinimapCluster, "UpdateMinimapConfig", applyMapAppearance)
 	styleMail()
-	self:ShowCalendar()
 	self:HandleTracking()
 	self:EasyVolume()
 	self:CombatPulse()
