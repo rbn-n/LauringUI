@@ -48,7 +48,7 @@ cargBags.itemKeys["bindOn"] = function(i)
 	for j = 2, 5 do
 		local line = _G["LauringUI_ScanTooltipTextLeft"..j]
 		local lineText = line and line:GetText()
-		if not lineText then break end
+		if issecretvalue(lineText) or not lineText then break end
 
 		local bindOn = bindTypeToString[lineText]
 		if bindOn then

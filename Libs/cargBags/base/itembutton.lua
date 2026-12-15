@@ -20,83 +20,47 @@
 local _, ns = ...
 local cargBags = ns.cargBags
 
-local _G = _G
-local SplitContainerItem = C_Container.SplitContainerItem
-
 --[[!
 	@class ItemButton
 		This class serves as the basis for all itemSlots in a container
 ]]
 local ItemButton = cargBags:NewClass("ItemButton", nil, "Button")
 
---[[!
-	Gets a template name for the bagID
-	@param bagID <number> [optional]
-	@return tpl <string>
-]]
-function ItemButton:GetTemplate(bagID)
-	bagID = bagID or self.bagId
-	return (bagID == -3 and "ReagentBankItemButtonGenericTemplate") or (bagID == -1 and "BankItemButtonGenericTemplate") or (bagID and "ContainerFrameItemButtonTemplate") or "ItemButtonTemplate",
-      (bagID == -3 and ReagentBankFrame) or (bagID == -1 and BankFrame) or (bagID and _G["ContainerFrame"..bagID + 1]) or ContainerFrame1;
-end
-
-local mt_gen_key = {__index = function(self,k) self[k] = {}; return self[k]; end}
-
---[[!
-	Fetches a new instance of the ItemButton, creating one if necessary
-	@param bagID <number>
-	@param slotID <number>
-	@return button <ItemButton>
-]]
-local function BankSplitStack(button, split)
-	SplitContainerItem(button:GetParent():GetID(), button:GetID(), split)
-end
-
 function ItemButton:New(bagID, slotID)
-	self.recycled = self.recycled or setmetatable({}, mt_gen_key)
-
-	local tpl, parent = self:GetTemplate(bagID)
-	local button = table.remove(self.recycled[tpl]) or self:Create(tpl, parent)
-
-	button.bagId = bagID
-	button.slotId = slotID
-	button:SetID(slotID)
-	button:Show()
-	button:HookScript("OnEnter", button.OnEnter)
-	if bagID == BANK_CONTAINER then
-		button.GetInventorySlot = ButtonInventorySlot
-		button.UpdateTooltip = BankFrameItemButton_OnEnter
-		button.SplitStack = BankSplitStack
-	else
-		button.UpdateTooltip = ContainerFrameItemButton_OnEnter
-	end
-
+	self.recycled = self.recycled or {}
+	local button = table.remove(self.recycled) or self:Create()
+	button.bagId, button.slotId = bagID, slotID
+	button:Initialize(ContainerFrame1, bagID, slotID)
 	return button
 end
 
 --[[!
 	Creates a new ItemButton
-	@param tpl <string> The template to use [optional]
 	@return button <ItemButton>
-	@callback button:OnCreate(tpl)
+	@callback button:OnCreate()
 ]]
-function ItemButton:Create(tpl, parent)
+function ItemButton:Create()
 	local impl = self.implementation
 	impl.numSlots = (impl.numSlots or 0) + 1
 	local name = ("%sSlot%d"):format(impl.name, impl.numSlots)
 
-	local button = setmetatable(CreateFrame("Button", name, parent, tpl..", BackdropTemplate"), self.__index)
-
-	if(button.Scaffold) then button:Scaffold(tpl) end
-	if(button.OnCreate) then button:OnCreate(tpl) end
-	local btnNT = _G[button:GetName().."NormalTexture"]
-	local btnNIT = button.NewItemTexture
-	local btnBIT = button.BattlepayItemTexture
-	if btnNT then btnNT:SetTexture("") end
-	if btnNIT then btnNIT:SetTexture("") end
-	if btnBIT then btnBIT:SetTexture("") end
-
-	button:RegisterForDrag("LeftButton") -- fix button drag in 9.0
+	local button = CreateFrame("ItemButton", name, impl, "ContainerFrameItemButtonTemplate,BackdropTemplate")
+	button.implementation = impl
+	button.recycled = self.recycled
+	button.Free = self.Free
+	button.OnRelease = self.OnRelease
+	button.GetBagSlotInfo = self.GetItemInfo
+	button.UpdateSlotAppearance = self.Update
+	button.UpdateSlotCooldown = self.UpdateCooldown
+	button.UpdateLock = self.UpdateLock
+	button.UpdateQuest = self.UpdateQuest
+	button.OnUpdateButton = self.OnUpdateButton
+	button.OnUpdateQuest = self.OnUpdateQuest
+	self.Scaffold(button)
+	self.OnCreate(button)
+	button:HookScript("OnEnter", self.ItemOnEnter)
+	button.NewItemTexture:Hide()
+	button.BattlepayItemTexture:Hide()
 
 	return button
 end
@@ -105,8 +69,21 @@ end
 	Frees an ItemButton, storing it for later use
 ]]
 function ItemButton:Free()
+	if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 	self:Hide()
-	table.insert(self.recycled[self:GetTemplate()], self)
+	self:SetHasItem(false)
+	self:SetReadable(false)
+	self.searchOverlay:Hide()
+	self.Icon:SetTexture(nil)
+	self.Count:Hide()
+	self.Cooldown:Hide()
+	self.count = nil
+	if self.OnRelease then self:OnRelease() end
+	self:SetBagID(nil)
+	self:SetID(0)
+	self:SetParent(self.implementation)
+	self.bagId, self.slotId = nil, nil
+	table.insert(self.recycled, self)
 end
 
 --[[!

@@ -36,7 +36,7 @@ local addon, ns = ...
 local cargBags = ns.cargBags
 local Implementation = cargBags.classes.Implementation
 
-local ContainerIDToInventoryID = C_Container and C_Container.ContainerIDToInventoryID or ContainerIDToInventoryID
+local ContainerIDToInventoryID = C_Container.ContainerIDToInventoryID
 
 function Implementation:GetBagButtonClass()
 	return self:GetClass("BagButton", true, "BagButton")
@@ -48,56 +48,30 @@ local BagButton = cargBags:NewClass("BagButton", nil, "Button")
 BagButton.bgTex = [[Interface\Paperdoll\UI-PaperDoll-Slot-Bag]]
 BagButton.itemFadeAlpha = 0.1
 
-local function hackBagID(button)
-	return button.bagId
-end
-
 local buttonNum = 0
-function BagButton:Create(bagID)
-	buttonNum = buttonNum+1
-	local name = addon.."BagButton"..buttonNum
-	local isBankBag = (bagID>=5 and bagID<=11)
-	local button = setmetatable(CreateFrame("Button", name, nil, "ItemButtonTemplate, BackdropTemplate"), self.__index)
-
-	local invID = (isBankBag and bagID-4) or ContainerIDToInventoryID(bagID)
-	button.invID = invID
-	button:SetID(invID)
+function BagButton:Create(bagID, bar)
+	buttonNum = buttonNum + 1
+	local button = CreateFrame("ItemButton", addon.."BagButton"..buttonNum, bar, "BackdropTemplate")
+	button.bar = bar
+	button.implementation = self.implementation
 	button.bagId = bagID
-	button.GetBagID = hackBagID
-	button.isBankBag = isBankBag
-	if isBankBag then
-		button.isBag = 1
-		button.GetInventorySlot = ButtonInventorySlot
+	button.isBankBag = cargBags.Storage.BankTab(bagID) ~= nil
+	if button.isBankBag then
+		button.tabIndex = bagID - Enum.BagIndex.CharacterBankTab_1 + 1
+	else
+		button.invID = ContainerIDToInventoryID(bagID)
 	end
-
+	button:SetID(button.invID or button.tabIndex)
 	button:RegisterForDrag("LeftButton", "RightButton")
-	button:RegisterForClicks("anyUp")
-	button:SetSize(37, 37)
-	button.Icon = _G[name.."IconTexture"]
-
-	cargBags.SetScriptHandlers(button, "OnClick", "OnReceiveDrag", "OnEnter", "OnLeave", "OnDragStart")
-
-	if(button.OnCreate) then button:OnCreate(bagID) end
-
+	button:RegisterForClicks("AnyUp")
+	button.Icon = button.icon
+	button:SetScript("OnEnter", self.OnEnter)
+	button:SetScript("OnLeave", self.OnLeave)
+	button:SetScript("OnClick", self.OnClick)
+	button:SetScript("OnReceiveDrag", self.OnClick)
+	button:SetScript("OnDragStart", self.OnDragStart)
+	self.OnCreate(button)
 	return button
-end
-
-function BagButton:Update()
-	local icon = GetInventoryItemTexture("player", self.GetInventorySlot and self:GetInventorySlot() or self.invID)
-	self.Icon:SetTexture(icon or self.bgTex)
-	self.Icon:SetDesaturated(IsInventoryItemLocked(self.invID))
-
-	if(self.bagId > NUM_BAG_SLOTS) then
-		if(self.bagId-NUM_BAG_SLOTS <= GetNumBankSlots()) then
-			self.Icon:SetVertexColor(1, 1, 1)
-			self.notBought = nil
-		else
-			self.notBought = true
-			self.Icon:SetVertexColor(1, 0, 0)
-		end
-	end
-
-	if(self.OnUpdate) then self:OnUpdate() end
 end
 
 local function highlight(button, func, bagID)
@@ -117,12 +91,12 @@ function BagButton:OnEnter()
 		end
 	end
 
-	if self.isBankBag then
-		if GameTooltip:SetInventoryItem("player", self:GetInventorySlot()) then
-			BankFrameItemButton_OnEnter(self)
-		end
-	else
-		BagSlotButton_OnEnter(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	local tab = cargBags.Storage.BankTab(self.bagId)
+	if tab then
+		GameTooltip:SetText(tab.name)
+	elseif self.invID then
+		GameTooltip:SetInventoryItem("player", self.invID)
 	end
 end
 
@@ -145,12 +119,20 @@ end
 function BagButton:OnClick(btn)
 	if InCombatLockdown() then UIErrorsFrame:AddMessage("|cff99ccff"..ERR_NOT_IN_COMBAT) return end -- PutItemInBag is secure in combat
 
-	if(self.notBought) then
-		BankFrame.nextSlotCost = GetBankSlotCost(GetNumBankSlots())
-		return StaticPopup_Show("CONFIRM_BUY_BANK_SLOT")
+	if not cargBags.Storage.CanMove(self.bagId) then return end
+	if GetCursorInfo() then
+		if self.isBankBag then
+			local location = C_Cursor.GetCursorItem()
+			if not location or not location:IsValid() or not C_Bank.IsItemAllowedInBankType(Enum.BankType.Character, location) then return end
+			local kind, itemID = GetCursorInfo()
+			if kind ~= "item" or not cargBags.Storage.Accepts(self.bagId, itemID) then return end
+			local slots = C_Container.GetContainerFreeSlots(self.bagId)
+			if slots and slots[1] then C_Container.PickupContainerItem(self.bagId, slots[1]) end
+		else
+			PutItemInBag(self.invID)
+		end
+		return
 	end
-
-	if(PutItemInBag((self.GetInventorySlot and self:GetInventorySlot()) or self.invID)) then return end
 
 	if btn ~= "RightButton" then return end
 	-- Somehow we need to disconnect this from the filter-sieve
@@ -165,74 +147,72 @@ function BagButton:OnClick(btn)
 		if(self.bar.isGlobal) then
 			for _, container in pairs(container.implementation.contByID) do
 				container:SetFilter(self.filter, self.hidden)
-				container.implementation:OnEvent("BAG_UPDATE", self.bagId)
 			end
+			container.implementation:OnEvent("BAG_UPDATE", self.bagId)
 		else
 			container:SetFilter(self.filter, self.hidden)
 			container.implementation:OnEvent("BAG_UPDATE", self.bagId)
 		end
 	end
 end
-BagButton.OnReceiveDrag = BagButton.OnClick
 
 function BagButton:OnDragStart()
-	PickupBagFromSlot((self.GetInventorySlot and self:GetInventorySlot()) or self.invID)
-end
-
--- Updating the icons
-local function updater(self)
-	for _, button in pairs(self.buttons) do
-		button:Update()
-	end
-end
-
-local function onLock(self, _, bagID, slotID)
-	if(bagID == -1 and slotID > NUM_BANKGENERIC_SLOTS) then
-		bagID, slotID = ContainerIDToInventoryID(slotID-NUM_BANKGENERIC_SLOTS+NUM_BAG_SLOTS)
-	end
-
-	if(slotID) then return end
-
-	for _, button in pairs(self.buttons) do
-		if(button.invID == bagID) then
-			return button:Update()
+	if not InCombatLockdown() and cargBags.Storage.CanMove(self.bagId) then
+		if self.isBankBag then
+			if self.tabIndex == 1 then return end
+			C_Container.PickupContainerItem(Enum.BagIndex.Characterbanktab, self.tabIndex)
+		else
+			PickupBagFromSlot(self.invID)
 		end
 	end
 end
 
-local disabled = {
-	[-2] = true,
-	[-1] = true,
-	[0] = true,
-}
-
--- Register the plugin
 cargBags:RegisterPlugin("BagBar", function(self, bags)
-	if(cargBags.ParseBags) then
-		bags = cargBags:ParseBags(bags)
-	end
-
-	local bar = CreateFrame("Frame",  nil, self)
+	local ids = cargBags:ParseBags(bags)
+	local bar = CreateFrame("Frame", nil, self)
 	bar.container = self
-
 	bar.layouts = cargBags.classes.Container.layouts
 	bar.LayoutButtons = cargBags.classes.Container.LayoutButtons
-
-	local buttonClass = self.implementation:GetBagButtonClass()
+	local class = self.implementation:GetBagButtonClass()
 	bar.buttons = {}
-	for i=1, #bags do
-		if(not disabled[bags[i]]) then -- Temporary until I include fake buttons for backpack, bankframe and keyring
-			local button = buttonClass:Create(bags[i])
-			button:SetParent(bar)
-			button.bar = bar
-			table.insert(bar.buttons, button)
+	local byID = {}
+	local function update()
+		local changed = #bar.buttons ~= #ids
+		for i, id in ipairs(ids) do
+			local button = byID[id]
+			if not button then
+				button = class:Create(id, bar)
+				byID[id] = button
+			end
+			changed = changed or bar.buttons[i] ~= button
+			bar.buttons[i] = button
+			button:Show()
+			local tab = cargBags.Storage.BankTab(id)
+			local texture, locked, itemID
+			if tab then
+				local info = button.tabIndex > 1 and C_Container.GetContainerItemInfo(Enum.BagIndex.Characterbanktab, button.tabIndex)
+				texture = info and info.iconFileID or tab.icon
+				locked = info and info.isLocked
+				itemID = info and info.itemID
+			else
+				texture = GetInventoryItemTexture("player", button.invID)
+				locked = IsInventoryItemLocked(button.invID)
+				itemID = GetInventoryItemID("player", button.invID)
+			end
+			button.Icon:SetTexture(texture or class.bgTex)
+			button.Icon:SetDesaturated(not not locked)
+			class.OnUpdate(button, itemID)
 		end
+		for id, button in pairs(byID) do
+			if button.isBankBag and not cargBags.Storage.BankTab(id) then button:Hide() end
+		end
+		for i = #bar.buttons, #ids + 1, -1 do bar.buttons[i] = nil end
+		if changed and bar.UpdateAnchor then bar:UpdateAnchor() end
 	end
-
-	updater(bar) -- bag groups might be empty on login
-	self.implementation:RegisterEvent("BAG_UPDATE", bar, updater)
-	self.implementation:RegisterEvent("PLAYERBANKBAGSLOTS_CHANGED", bar, updater)
-	self.implementation:RegisterEvent("ITEM_LOCK_CHANGED", bar, onLock)
+	update()
+	self.implementation:RegisterEvent("bagBarUpdate", bar, update)
+	self.implementation:RegisterEvent("ITEM_LOCK_CHANGED", bar, update)
+	self.implementation:RegisterEvent("ITEM_DATA_LOAD_RESULT", bar, update)
 
 	return bar
 end)

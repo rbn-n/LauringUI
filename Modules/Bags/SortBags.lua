@@ -2,30 +2,27 @@
 -- SortBags, shirsig
 -- https://github.com/shirsig/SortBags
 -----------------------------------------
+local _, ns = ...
+local storage = ns.cargBags.Storage
 local _G, _M = getfenv(0), {}
 setfenv(1, setmetatable(_M, {__index=_G}))
 
-local GetBagName = C_Container and C_Container.GetBagName or GetBagName
-local PickupContainerItem = C_Container and C_Container.PickupContainerItem or PickupContainerItem
-local GetContainerNumSlots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
-local GetContainerItemInfo = C_Container and C_Container.GetContainerItemInfo or GetContainerItemInfo
-local GetContainerItemLink = C_Container and C_Container.GetContainerItemLink or GetContainerItemLink
+local GetBagName = C_Container.GetBagName
+local PickupContainerItem = C_Container.PickupContainerItem
+local GetContainerNumSlots = C_Container.GetContainerNumSlots
+local GetContainerItemInfo = C_Container.GetContainerItemInfo
+local GetContainerItemLink = C_Container.GetContainerItemLink
 
 CreateFrame('GameTooltip', 'SortBagsTooltip', nil, 'GameTooltipTemplate')
 
 local SortBagsRightToLeft, SortBagsTooltip = SortBagsRightToLeft, SortBagsTooltip
 
-BAG_CONTAINERS = {0, 1, 2, 3, 4}
-BANK_BAG_CONTAINERS = {-1, 5, 6, 7, 8, 9, 10, 11}
-
 function _G.SortBags()
-	CONTAINERS = {unpack(BAG_CONTAINERS)}
-	Start()
+	Start(storage.Bag)
 end
 
 function _G.SortBankBags()
-	CONTAINERS = {unpack(BANK_BAG_CONTAINERS)}
-	Start()
+	if #storage.Bank > 0 and C_Bank.CanUseBank(Enum.BankType.Character) then Start(storage.Bank) end
 end
 
 function _G.GetSortBagsRightToLeft(enabled)
@@ -33,7 +30,8 @@ function _G.GetSortBagsRightToLeft(enabled)
 end
 
 function _G.SetSortBagsRightToLeft(enabled)
-	_G.SortBagsRightToLeft = enabled and 1 or nil
+	SortBagsRightToLeft = enabled and 1 or nil
+	_G.SortBagsRightToLeft = SortBagsRightToLeft
 end
 
 local function set(...)
@@ -123,73 +121,61 @@ local CLASSES = {
 	},
 }
 
-do
-	local f = CreateFrame'Frame'
-	local lastUpdate = 0
-	local function updateHandler()
-		if GetTime() - lastUpdate > 1 then
-			for _, container in pairs(BAG_CONTAINERS) do
-				for position = 1, GetContainerNumSlots(container) do
-					SetScanTooltip(container, position)
-				end
-			end
-			for _, container in pairs(BANK_BAG_CONTAINERS) do
-				for position = 1, GetContainerNumSlots(container) do
-					SetScanTooltip(container, position)
-				end
-			end
-			f:SetScript('OnUpdate', nil)
-		end
-	end
-	f:SetScript('OnEvent', function()
-		lastUpdate = GetTime()
-		f:SetScript('OnUpdate', updateHandler)
-	end)
-	f:RegisterEvent'BAG_UPDATE'
-	f:RegisterEvent'BANKFRAME_OPENED'
+local model, itemStacks, itemClasses, itemSortKeys
+local pendingMove
+local driver = CreateFrame("Frame")
+driver:Hide()
+
+function Start(containers)
+	pendingMove = nil
+	CONTAINERS = containers
+	driver:Show()
 end
 
-local model, itemStacks, itemClasses, itemSortKeys
+local function stop()
+	pendingMove = nil
+	CONTAINERS = nil
+	driver:Hide()
+end
 
-do
-	local f = CreateFrame'Frame'
+ns.cargBags.StopSort = stop
 
-	local process = coroutine.create(function() end);
-
-	local suspended
-
-	function Start()
-		process = coroutine.create(function()
-			while not Initialize() do
-				coroutine.yield()
-			end
-			while true do
-				suspended = false
-				if InCombatLockdown() then
-					return
-				end
-				local complete = Sort()
-				if complete then
-					return
-				end
-				Stack()
-				if not suspended then
-					coroutine.yield()
-				end
-			end
-		end)
-		f:Show()
+driver:SetScript("OnUpdate", function()
+	driver:Hide()
+	if InCombatLockdown() or GetCursorInfo() or #CONTAINERS == 0 or not storage.CanMove(CONTAINERS[1]) then
+		stop()
+		return
 	end
-
-	f:SetScript('OnUpdate', function(_, arg1)
-		if coroutine.status(process) == 'suspended' then
-			suspended = true
-			coroutine.resume(process)
+	-- Rebuild the sort model from server-reported slots after each pickup pair.
+	if pendingMove then
+		local info = GetContainerItemInfo(pendingMove.bag, pendingMove.slot)
+		if info and info.isLocked then return end
+		if info and issecretvalue(info.hyperlink) then
+			stop()
+			return
 		end
-		if coroutine.status(process) == 'dead' then
-			f:Hide()
+		if (info and info.hyperlink) == pendingMove.link and (info and info.stackCount) == pendingMove.count then
+			stop()
+			return
 		end
-	end)
+		pendingMove = nil
+	end
+	if Initialize() then
+		if not Sort() and not Stack() then stop() end
+	end
+end)
+driver:SetScript("OnEvent", function(_, event, _, success)
+	if not CONTAINERS then return end
+	if event == "PLAYER_REGEN_DISABLED" or
+		(CONTAINERS == storage.Bank and (event == "BANKFRAME_CLOSED" or event == "BANK_TABS_CHANGED")) or
+		(event == "ITEM_DATA_LOAD_RESULT" and not success) then
+		stop()
+	elseif not pendingMove or event == "BAG_UPDATE_DELAYED" or event == "ITEM_LOCK_CHANGED" then
+		driver:Show()
+	end
+end)
+for _, event in ipairs({"BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "ITEM_DATA_LOAD_RESULT", "BANKFRAME_CLOSED", "BANK_TABS_CHANGED", "PLAYER_REGEN_DISABLED"}) do
+	driver:RegisterEvent(event)
 end
 
 function LT(a, b)
@@ -207,34 +193,30 @@ function LT(a, b)
 end
 
 function Move(src, dst)
-	if InCombatLockdown() then return end -- might block in combat, needs review
-
-	local srcInfo = GetContainerItemInfo(src.container, src.position)
-	local texture = srcInfo and srcInfo.iconFileID
-	local srcLocked = srcInfo and srcInfo.isLocked
-	local dstInfo = GetContainerItemInfo(dst.container, dst.position)
-	local dstLocked = dstInfo and dstInfo.isLocked
-
-	if texture and not srcLocked and not dstLocked then
-		ClearCursor()
-		PickupContainerItem(src.container, src.position)
-		PickupContainerItem(dst.container, dst.position)
-
-		if src.item == dst.item then
-			local count = min(src.count, itemStacks[dst.item] - dst.count)
-			src.count = src.count - count
-			dst.count = dst.count + count
-			if src.count == 0 then
-				src.item = nil
-			end
-		else
-			src.item, dst.item = dst.item, src.item
-			src.count, dst.count = dst.count, src.count
+	if InCombatLockdown() or GetCursorInfo() then return end
+	local source = GetContainerItemInfo(src.container, src.position)
+	local target = GetContainerItemInfo(dst.container, dst.position)
+	if not source or source.isLocked or (target and target.isLocked) then return end
+	if not target and C_Container.HasContainerItem(dst.container, dst.position) then return end
+	if not storage.CanMove(src.container) or not storage.Accepts(dst.container, source.itemID) then return end
+	if target and not storage.Accepts(src.container, target.itemID) then return end
+	if CONTAINERS == storage.Bank then
+		local function allowed(slot)
+			return C_Bank.IsItemAllowedInBankType(Enum.BankType.Character, ItemLocation:CreateFromBagAndSlot(slot.container, slot.position))
 		end
-
-		coroutine.yield()
-		return true
+		if not allowed(src) or (target and not allowed(dst)) then return end
 	end
+	PickupContainerItem(src.container, src.position)
+	local kind, id = GetCursorInfo()
+	if kind ~= "item" or id ~= source.itemID then return end
+	if not CONTAINERS or InCombatLockdown() or not storage.CanMove(dst.container) then
+		ClearCursor()
+		return
+	end
+	pendingMove = {bag = dst.container, slot = dst.position, link = target and target.hyperlink, count = target and target.stackCount}
+	PickupContainerItem(dst.container, dst.position)
+	if GetCursorInfo() then ClearCursor() end
+	return true
 end
 
 do
@@ -270,8 +252,10 @@ function TooltipInfo(container, position)
 
 	local charges, usable, soulbound, conjured
 	for i = 1, SortBagsTooltip:NumLines() do
-		local text = getglobal('SortBagsTooltipTextLeft' .. i):GetText()
+		local line = _G['SortBagsTooltipTextLeft' .. i]
+		local text = line and line:GetText()
 
+		if issecretvalue(text) or not text then break end
 		local extractedCharges = itemCharges(text)
 		if extractedCharges then
 			charges = extractedCharges
@@ -291,46 +275,35 @@ function SetScanTooltip(container, position)
 	SortBagsTooltip:SetOwner(UIParent, 'ANCHOR_NONE')
 	SortBagsTooltip:ClearLines()
 
-	if container == BANK_CONTAINER then
-		SortBagsTooltip:SetInventoryItem('player', BankButtonIDToInvSlotID(position))
-	else
-		SortBagsTooltip:SetBagItem(container, position)
-	end
+	SortBagsTooltip:SetBagItem(container, position)
 end
 
 function Sort()
-	local complete, moved
-	repeat
-		complete, moved = true, false
-		for _, dst in ipairs(model) do
-			if dst.targetItem and (dst.item ~= dst.targetItem or dst.count < dst.targetCount) then
-				complete = false
+	for _, dst in ipairs(model) do
+		if dst.targetItem and (dst.item ~= dst.targetItem or dst.count < dst.targetCount) then
 
-				local sources, rank = {}, {}
+			local sources, rank = {}, {}
 
-				for _, src in ipairs(model) do
-					if src.item == dst.targetItem
-						and src ~= dst
-						and not (dst.item and src.class and src.class ~= itemClasses[dst.item])
-						and not (src.targetItem and src.item == src.targetItem and src.count <= src.targetCount)
-					then
-						rank[src] = abs(src.count - dst.targetCount + (dst.item == dst.targetItem and dst.count or 0))
-						tinsert(sources, src)
-					end
+			for _, src in ipairs(model) do
+				if src.item == dst.targetItem
+					and src ~= dst
+					and not (dst.item and src.class and src.class ~= itemClasses[dst.item])
+					and not (src.targetItem and src.item == src.targetItem and src.count <= src.targetCount)
+				then
+					rank[src] = abs(src.count - dst.targetCount + (dst.item == dst.targetItem and dst.count or 0))
+					tinsert(sources, src)
 				end
+			end
 
-				sort(sources, function(a, b) return rank[a] < rank[b] end)
+			sort(sources, function(a, b) return rank[a] < rank[b] end)
 
-				for _, src in ipairs(sources) do
-					if Move(src, dst) then
-						moved = true
-						break
-					end
+			for _, src in ipairs(sources) do
+				if Move(src, dst) then
+					return true
 				end
 			end
 		end
-	until complete or not moved
-	return complete
+	end
 end
 
 function Stack()
@@ -339,7 +312,7 @@ function Stack()
 			for _, dst in ipairs(model) do
 				if dst ~= src and dst.item and dst.item == src.item and dst.count < itemStacks[dst.item] and dst.item ~= dst.targetItem then
 					if Move(src, dst) then
-						return
+						return true
 					end
 				end
 			end
@@ -381,6 +354,7 @@ do
 			for position = 1, GetContainerNumSlots(container) do
 				local slot = {container=container, position=position, class=class}
 				local item = Item(container, position)
+				if not item and C_Container.HasContainerItem(container, position) then return false end
 				if item then
 					local info = GetContainerItemInfo(container, position)
 					local count = info and info.stackCount
@@ -440,7 +414,7 @@ do
 end
 
 function ContainerClass(container)
-	if container ~= 0 and container ~= BANK_CONTAINER then
+	if container ~= Enum.BagIndex.Backpack then
 		local name = GetBagName(container)
 		if name then
 			for class, info in pairs(CLASSES) do
@@ -456,10 +430,12 @@ end
 
 function Item(container, position)
 	local link = GetContainerItemLink(container, position)
-	if link then
+	if not issecretvalue(link) and link then
 		local _, _, itemID, enchantID, suffixID, uniqueID = strfind(link, 'item:(%d+):(%d*):%d*:%d*:%d*:%d*:(%-?%d*):(%-?%d*)')
 		itemID = tonumber(itemID)
+		if not itemID then return end
 		local itemName, _, quality, _, _, _, _, stack, slot, _, sellPrice, classId, subClassId, bindType = C_Item.GetItemInfo('item:' .. itemID)
+		if not itemName then return end
 		local charges, usable, soulbound, conjured = TooltipInfo(container, position)
 		local sortKey = {}
 

@@ -4,9 +4,8 @@ local module = Core:GetModule("Bags")
 local cargBags = ns.cargBags
 
 local C_ToyBox_GetToyInfo = C_ToyBox and C_ToyBox.GetToyInfo
-local LE_ITEM_QUALITY_POOR, LE_ITEM_QUALITY_LEGENDARY = LE_ITEM_QUALITY_POOR, LE_ITEM_QUALITY_LEGENDARY
-local LE_ITEM_CLASS_CONSUMABLE, LE_ITEM_CLASS_ITEM_ENHANCEMENT = LE_ITEM_CLASS_CONSUMABLE, LE_ITEM_CLASS_ITEM_ENHANCEMENT
-local LE_ITEM_CLASS_WEAPON, LE_ITEM_CLASS_ARMOR, LE_ITEM_CLASS_TRADEGOODS = LE_ITEM_CLASS_WEAPON, LE_ITEM_CLASS_ARMOR, LE_ITEM_CLASS_TRADEGOODS
+local quality = Enum.ItemQuality
+local class = Enum.ItemClass
 local AmmoEquipLoc = _G.INVTYPE_AMMO
 
 -- Custom filter for consumable
@@ -37,17 +36,17 @@ end
 
 -- Default filter
 local function isItemInBag(item)
-	return item.bagId >= 0 and item.bagId <= 4
+	return cargBags.Storage.IsCarried(item.bagId)
 end
 
 local function isItemInBank(item)
-	return item.bagId == -1 or item.bagId >= 5 and item.bagId <= 11
+	return cargBags.Storage.BankTab(item.bagId)
 end
 
 local function isItemJunk(item)
 	if not Config.DB["Bags"]["ItemFilter"] then return end
 	if not Config.DB["Bags"]["FilterJunk"] then return end
-	return (item.quality == LE_ITEM_QUALITY_POOR or LauringUIAccountDB["CustomJunkList"][item.id]) and item.hasPrice
+	return (item.quality == quality.Poor or LauringUIAccountDB["CustomJunkList"][item.id]) and item.hasPrice
 end
 
 local function isItemEquipSet(item)
@@ -60,7 +59,7 @@ local function isItemAmmo(item)
 	if not Config.DB["Bags"]["ItemFilter"] then return end
 	if not Config.DB["Bags"]["FilterAmmo"] then return end
 
-	if Config.DB["Bags"]["GatherEmpty"] and not item.texture then
+	if Config.DB["Bags"]["GatherEmpty"] and not item.id then
 		return false
 	end
 
@@ -72,8 +71,8 @@ local function isItemAmmo(item)
 end
 
 DB.iLvlClassIDs = {
-	[LE_ITEM_CLASS_ARMOR] = true,
-	[LE_ITEM_CLASS_WEAPON] = true,
+	[class.Armor] = true,
+	[class.Weapon] = true,
 }
 function module:IsItemHasLevel(item)
 	return DB.iLvlClassIDs[item.classID]
@@ -82,12 +81,12 @@ end
 local function isItemEquipment(item)
 	if not Config.DB["Bags"]["ItemFilter"] then return end
 	if not Config.DB["Bags"]["FilterEquipment"] then return end
-	return item.link and item.quality > LE_ITEM_QUALITY_COMMON and module:IsItemHasLevel(item)
+	return item.link and item.quality > quality.Common and module:IsItemHasLevel(item)
 end
 
 local consumableIDs = {
-	[LE_ITEM_CLASS_CONSUMABLE] = true,
-	[LE_ITEM_CLASS_ITEM_ENHANCEMENT] = true,
+	[class.Consumable] = true,
+	[class.ItemEnhancement] = true,
 }
 local function isItemConsumable(item)
 	if not Config.DB["Bags"]["ItemFilter"] then return end
@@ -99,7 +98,7 @@ end
 local function isItemLegendary(item)
 	if not Config.DB["Bags"]["ItemFilter"] then return end
 	if not Config.DB["Bags"]["FilterLegendary"] then return end
-	return item.quality == LE_ITEM_QUALITY_LEGENDARY
+	return item.quality == quality.Legendary
 end
 
 local collectionBlackList = {}
@@ -114,7 +113,7 @@ end
 local function isItemCollection(item)
 	if not Config.DB["Bags"]["ItemFilter"] then return end
 	if not Config.DB["Bags"]["FilterCollection"] then return end
-	return item.id and C_ToyBox_GetToyInfo(item.id) or isMountOrPet(item)
+	return (item.id and C_ToyBox_GetToyInfo and C_ToyBox_GetToyInfo(item.id)) or isMountOrPet(item)
 end
 
 local function isItemCustom(item, index)
@@ -126,17 +125,17 @@ end
 
 local function isEmptySlot(item)
 	if not Config.DB["Bags"]["GatherEmpty"] then return end
-	return module.initComplete and not item.texture and (Config.DB["Bags"]["ItemFilter"] or cargBags.BagGroups[item.bagId] == 0)
+	return module.initComplete and not item.id and (Config.DB["Bags"]["ItemFilter"] or cargBags.BagGroups[item.bagId] == 0)
 end
 
 local function isItemKeyRing(item)
-	return item.bagId == -2
+	return item.bagId == Enum.BagIndex.Keyring
 end
 
 local function isTradeGoods(item)
 	if not Config.DB["Bags"]["ItemFilter"] then return end
 	if not Config.DB["Bags"]["FilterGoods"] then return end
-	return item.classID == LE_ITEM_CLASS_TRADEGOODS
+	return item.classID == class.Tradegoods
 end
 
 local function isQuestItem(item)
@@ -166,7 +165,6 @@ function module:GetFilters()
 	filters.bankEquipment = function(item) return isItemInBank(item) and isItemEquipment(item) end
 	filters.bankEquipSet = function(item) return isItemInBank(item) and isItemEquipSet(item) end
 	filters.bankConsumable = function(item) return isItemInBank(item) and isItemConsumable(item) end
-	filters.onlyReagent = function(item) return item.bagId == -3 end
 	filters.onlyKeyring = function(item) return isItemKeyRing(item) end
 	filters.bagCollection = function(item) return isItemInBag(item) and isItemCollection(item) end
 	filters.bankCollection = function(item) return isItemInBank(item) and isItemCollection(item) end

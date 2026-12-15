@@ -31,15 +31,54 @@ DESCRIPTION
 local _, ns = ...
 local cargBags = ns.cargBags
 
+local id = Enum.BagIndex
+local bank = Enum.BankType.Character
+local carried, equipped, tabs = {id.Backpack}, {}, {}
+local storage = {Bag = carried, Bank = tabs}
+cargBags.Storage = storage
+
+for bag = id.Bag_1, id.Bag_4 do
+	equipped[#equipped + 1] = bag
+	carried[#carried + 1] = bag
+end
+
+function storage.IsCarried(bag)
+	return bag >= id.Backpack and bag <= id.Bag_4
+end
+
+local purchased = {}
+function storage.RefreshBank(open)
+	wipe(tabs)
+	wipe(purchased)
+	if open and C_Bank.CanViewBank(bank) then
+		for _, tab in ipairs(C_Bank.FetchPurchasedBankTabData(bank) or {}) do
+			if tab.ID >= id.CharacterBankTab_1 and tab.ID <= id.CharacterBankTab_9 then
+				tabs[#tabs + 1] = tab.ID
+				purchased[tab.ID] = tab
+			end
+		end
+	end
+end
+
+function storage.BankTab(bag)
+	return purchased[bag]
+end
+
+function storage.CanMove(bag)
+	return storage.IsCarried(bag) or purchased[bag] and C_Bank.CanUseBank(bank)
+end
+
+function storage.Accepts(bag, itemID)
+	if not storage.CanMove(bag) then return false end
+	local _, family = C_Container.GetContainerNumFreeSlots(bag)
+	if family == 0 then return true end
+	local mask = C_Item.GetItemFamily(itemID)
+	return family and mask and bit.band(family, mask) ~= 0
+end
+
 local bagStrings = {
-	["backpack"]		= { 0 },
-	["bags"]			= { 1, 2, 3, 4 },
-	["backpack+bags"]	= { 0, 1, 2, 3, 4 },
-	["bankframe"]		= { -1 },
-	["bankframe+bank"]	= { -1, 5, 6, 7, 8, 9, 10, 11 },
-	["bankreagent"]		= { -3 },
-	["bank"]			= { 5, 6, 7, 8, 9, 10, 11 },
-	["keyring"]			= { -2 },
+	backpack = {id.Backpack}, bags = equipped, ["backpack+bags"] = carried,
+	bank = tabs, ["bankframe+bank"] = tabs, keyring = {id.Keyring},
 }
 cargBags.BagStrings = bagStrings
 
@@ -51,6 +90,7 @@ cargBags.BagStrings = bagStrings
 function cargBags:ParseBags(bags)
 	if not bags then return end
 	if(type(bags) == "table") then return bags end
+	if type(bags) == "number" then return {bags} end
 	if(bagStrings[bags]) then return bagStrings[bags] end
 	local min, max = bags:match("(%d+)-(%d+)")
 	if(min) then

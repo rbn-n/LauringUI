@@ -51,6 +51,7 @@ local function doSearch(self, text)
 	self.currFilters = self.parent.implementation:ParseTextFilter(text, self.currFilters, self.textFilters)
 
 	if(self.isGlobal) then
+		self.parent.implementation.activeSearch = text ~= "" and self or nil
 		for _, container in pairs(self.parent.implementation.contByName) do
 			apply(self, container, text)
 		end
@@ -88,7 +89,7 @@ cargBags:RegisterPlugin("SearchBar", function(self, target)
 	self.Search = search
 
 	search.Clear = onEscape
-	search.DoSearch = search.doSearch
+	search.DoSearch = doSearch
 
 	local left = search:CreateTexture(nil, "BACKGROUND")
 	left:SetTexture("Interface\\Common\\Common-Input-Border")

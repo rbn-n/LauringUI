@@ -94,24 +94,13 @@ end
 
 -- Tags
 local function GetNumFreeSlots(self)
-	local bagType = self.Settings.BagType
-	if bagType == "Bag" then
-		local totalFree = 0
-		for i = 0, 4 do
-			if cargBags.BagGroups[i] == self.bagGroup then
-				totalFree = totalFree + GetContainerNumFreeSlots(i)
-			end
+	local total = 0
+	for _, bag in ipairs(cargBags.Storage[self.Settings.BagType]) do
+		if cargBags.BagGroups[bag] == self.bagGroup then
+			total = total + GetContainerNumFreeSlots(bag)
 		end
-		return totalFree
-	elseif bagType == "Bank" then
-		local totalFree = self.bagGroup == 0 and GetContainerNumFreeSlots(-1) or 0
-		for i = 5, 11 do
-			if cargBags.BagGroups[i] == self.bagGroup then
-				totalFree = totalFree + GetContainerNumFreeSlots(i)
-			end
-		end
-		return totalFree
 	end
+	return total
 end
 
 tagPool["space"] = function(tag)

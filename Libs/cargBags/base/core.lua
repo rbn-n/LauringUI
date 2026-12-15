@@ -89,10 +89,7 @@ function cargBags:ReplaceBlizzard(name)
 	OpenBackpack = toggleBag -- Blizz does not provide toggling here
 	CloseAllBags = closeBag
 	CloseBackpack = closeBag
-	OpenBag = toggleBag		-- fixed the loot won alert frame
-
-	BankFrame:UnregisterAllEvents()
-	BankFrame:SetParent(LauringUI[1].HiddenFrame)
+	OpenBag = toggleBag
 end
 
 --- Flags the implementation to handle Blizzards Bag-Toggle-Functions
@@ -101,7 +98,7 @@ function cargBags:RegisterBlizzard(implementation)
 	self.blizzard = implementation
 
 	if(IsLoggedIn()) then
-		self:ReplaceBlizzard(self.blizzard)
+		self:ReplaceBlizzard()
 	else
 		self:RegisterEvent("PLAYER_LOGIN")
 	end
@@ -121,6 +118,9 @@ end
 
 cargBags:RegisterEvent("BANKFRAME_OPENED")
 cargBags:RegisterEvent("BANKFRAME_CLOSED")
+cargBags:RegisterEvent("BANK_TABS_CHANGED")
+cargBags:RegisterEvent("BANK_TAB_SETTINGS_UPDATED")
+cargBags:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
 
 cargBags:SetScript("OnEvent", function(self, event)
 	if(not self.blizzard) then return end
@@ -128,9 +128,10 @@ cargBags:SetScript("OnEvent", function(self, event)
 	local impl = self.blizzard
 
 	if(event == "PLAYER_LOGIN") then
-		self:ReplaceBlizzard(impl)
+		self:ReplaceBlizzard()
 	elseif(event == "BANKFRAME_OPENED") then
 		self.atBank = true
+		self.Storage.RefreshBank(true)
 
 		if(impl:IsShown()) then
 			impl:OnEvent("BAG_UPDATE")
@@ -138,17 +139,22 @@ cargBags:SetScript("OnEvent", function(self, event)
 			impl:Show()
 		end
 
-		if(impl.OnBankOpened) then
+		if(not impl.notInited and impl.OnBankOpened) then
 			impl:OnBankOpened()
 		end
+	elseif self.atBank and (event == "BANK_TABS_CHANGED" or event == "BANK_TAB_SETTINGS_UPDATED" or event == "PLAYERBANKSLOTS_CHANGED") then
+		self.Storage.RefreshBank(true)
+		impl:OnEvent("BAG_UPDATE")
 	elseif(event == "BANKFRAME_CLOSED") then
 		self.atBank = nil
+		self.Storage.RefreshBank(false)
+		impl:OnEvent("BAG_UPDATE")
 
 		if(impl:IsShown()) then
 			impl:Hide()
 		end
 
-		if(impl.OnBankClosed) then
+		if(not impl.notInited and impl.OnBankClosed) then
 			impl:OnBankClosed()
 		end
 	end
@@ -174,7 +180,7 @@ end
 --  @param slotID <number>
 --  @return bagSlot <number>
 function cargBags.ToBagSlot(bagID, slotID)
-	return bagID*100+slotID
+	return bagID*1000+slotID
 end
 
 
@@ -183,7 +189,7 @@ end
 --  @return bagID <number>
 --  @return bagSlot <number>
 function cargBags.FromBagSlot(bagSlot)
-	return floor(bagSlot/100), bagSlot % 100
+	return floor(bagSlot/1000), bagSlot % 1000
 end
 
 --- Creates a new item table which has access to ItemKeys

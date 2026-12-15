@@ -7,16 +7,12 @@ local cargBags = ns.cargBags
 local ipairs, strmatch, unpack, ceil = ipairs, string.match, unpack, math.ceil
 local LE_ITEM_QUALITY_POOR, LE_ITEM_QUALITY_RARE = LE_ITEM_QUALITY_POOR, LE_ITEM_QUALITY_RARE
 local LE_ITEM_CLASS_QUIVER, LE_ITEM_CLASS_CONTAINER = LE_ITEM_CLASS_QUIVER, LE_ITEM_CLASS_CONTAINER
-local C_NewItems_IsNewItem, C_NewItems_RemoveNewItem = C_NewItems.IsNewItem, C_NewItems.RemoveNewItem
+local C_NewItems_IsNewItem = C_NewItems.IsNewItem
 local IsControlKeyDown, IsAltKeyDown, DeleteCursorItem = IsControlKeyDown, IsAltKeyDown, DeleteCursorItem
-local SortBankBags, SortBags, InCombatLockdown, ClearCursor = SortBankBags, SortBags, InCombatLockdown, ClearCursor
-local GetContainerItemID = C_Container.GetContainerItemID
-local GetContainerNumSlots = C_Container.GetContainerNumSlots
+local SortBankBags, SortBags, InCombatLockdown = SortBankBags, SortBags, InCombatLockdown
 local PickupContainerItem = C_Container.PickupContainerItem
 local SplitContainerItem = C_Container.SplitContainerItem
 
-local NUM_BAG_SLOTS = NUM_BAG_SLOTS or 4
-local NUM_BANKBAGSLOTS = NUM_BANKBAGSLOTS or 7
 local ITEM_STARTS_QUEST = ITEM_STARTS_QUEST
 
 local EasyMenu, PawnIsContainerItemAnUpgrade = EasyMenu, PawnIsContainerItemAnUpgrade
@@ -177,11 +173,11 @@ end
 local function updateBagBar(bar)
 	local spacing = 3
 	local offset = 5
-	local width, height = bar:LayoutButtons("grid", bar.columns, spacing, offset, -offset)
+	local width, height = bar:LayoutButtons("grid", math.max(1, #bar.buttons), spacing, offset, -offset)
 	bar:SetSize(width + offset*2, height + offset*2)
 end
 
-function module:CreateBagBar(settings, columns)
+function module:CreateBagBar(settings)
 	local bagBar = self:SpawnPlugin("BagBar", settings.Bags)
 	bagBar:SetPoint("TOPRIGHT", self, "BOTTOMRIGHT", 0, -5)
 	--Core.SetBD(bagBar)
@@ -189,7 +185,6 @@ function module:CreateBagBar(settings, columns)
 	bagBar.highlightFunction = highlightFunction
 	bagBar.isGlobal = true
 	bagBar:Hide()
-	bagBar.columns = columns
 	bagBar.UpdateAnchor = updateBagBar
 	bagBar:UpdateAnchor()
 
@@ -294,41 +289,28 @@ end
 
 function module:GetContainerEmptySlot(bagID, bagGroup)
 	if cargBags.BagGroups[bagID] == bagGroup then
-		for slotID = 1, GetContainerNumSlots(bagID) do
-			if not GetContainerItemID(bagID, slotID) then
-				return slotID
-			end
-		end
+		local slots = C_Container.GetContainerFreeSlots(bagID)
+		return slots and slots[1]
 	end
 end
 
-function module:GetEmptySlot(bagType, bagGroup)
-	if bagType == "Bag" then
-		for bagID = 0, NUM_BAG_SLOTS do
+function module:GetEmptySlot(bagType, bagGroup, itemID, location)
+	if not itemID or InCombatLockdown() then return end
+	if bagType == "Bank" and (not C_Bank.CanUseBank(Enum.BankType.Character) or not location or not location:IsValid() or
+		not C_Bank.IsItemAllowedInBankType(Enum.BankType.Character, location)) then return end
+	for _, bagID in ipairs(cargBags.Storage[bagType]) do
+		if cargBags.Storage.Accepts(bagID, itemID) then
 			local slotID = module:GetContainerEmptySlot(bagID, bagGroup)
-			if slotID then
-				return bagID, slotID
-			end
-		end
-	elseif bagType == "Bank" then
-		local slotID = module:GetContainerEmptySlot(-1, bagGroup)
-		if slotID then
-			return -1, slotID
-		end
-		for bagID = NUM_BAG_SLOTS+1, NUM_BAG_SLOTS+NUM_BANKBAGSLOTS do
-			local slotID = module:GetContainerEmptySlot(bagID, bagGroup)
-			if slotID then
-				return bagID, slotID
-			end
+			if slotID then return bagID, slotID end
 		end
 	end
 end
 
 function module:FreeSlotOnDrop()
-	local bagID, slotID = module:GetEmptySlot(self.__owner.Settings.BagType, self.__owner.bagGroup)
-	if slotID then
-		PickupContainerItem(bagID, slotID)
-	end
+	local kind, itemID = GetCursorInfo()
+	if kind ~= "item" then return end
+	local bagID, slotID = module:GetEmptySlot(self.__owner.Settings.BagType, self.__owner.bagGroup, itemID, C_Cursor.GetCursorItem())
+	if slotID then PickupContainerItem(bagID, slotID) end
 end
 
 local freeSlotContainer = {
@@ -366,7 +348,23 @@ function module:CreateFreeSlots()
 	self.freeSlot = slot
 end
 
+local splitEnable, favouriteEnable, customJunkEnable, deleteEnable
 local toggleButtons = {}
+
+local function updateModeButton(button)
+	button.modeButton:SetMouseClickEnabled(not InCombatLockdown() and (splitEnable or favouriteEnable or customJunkEnable or deleteEnable) or false)
+end
+
+local function refreshModeButtons()
+	for _, button in pairs(module.Bags.buttons) do updateModeButton(button) end
+end
+
+local function registerModeButton(index, button)
+	toggleButtons[index] = button
+	button:HookScript("OnClick", refreshModeButtons)
+	button:HookScript("OnHide", refreshModeButtons)
+end
+
 function module:SelectToggleButton(id)
 	for index, button in pairs(toggleButtons) do
 		if index ~= id then
@@ -375,7 +373,6 @@ function module:SelectToggleButton(id)
 	end
 end
 
-local splitEnable
 local function saveSplitCount(self)
 	local count = self:GetText() or ""
 	Config.DB["Bags"]["SplitCount"] = tonumber(count) or 1
@@ -422,7 +419,7 @@ function module:CreateSplitButton()
 	bu.title = L["QuickSplit"]
 	Core.AddTooltip(bu, "ANCHOR_TOP")
 
-	toggleButtons[1] = bu
+	registerModeButton(1, bu)
 
 	return bu
 end
@@ -430,24 +427,21 @@ end
 local function splitOnClick(self)
 	if not splitEnable then return end
 
-	PickupContainerItem(self.bagId, self.slotId)
-
 	local info = C_Container.GetContainerItemInfo(self.bagId, self.slotId)
 	local texture = info and info.iconFileID
 	local itemCount = info and info.stackCount
 	local locked = info and info.isLocked
 
 	if texture and not locked and itemCount and itemCount > Config.DB["Bags"]["SplitCount"] then
-		SplitContainerItem(self.bagId, self.slotId, Config.DB["Bags"]["SplitCount"])
-
-		local bagID, slotID = module:GetEmptySlot("Bag", 0)
+		local bagID, slotID = module:GetEmptySlot("Bag", 0, info.itemID)
 		if slotID then
-			PickupContainerItem(bagID, slotID)
+			SplitContainerItem(self.bagId, self.slotId, Config.DB["Bags"]["SplitCount"])
+			local kind, id = GetCursorInfo()
+			if kind == "item" and id == info.itemID then PickupContainerItem(bagID, slotID) end
 		end
 	end
 end
 
-local favouriteEnable
 
 local function GetCustomGroupTitle(index)
 	return Config.DB["Bags"]["CustomNames"][index] or (PREFERENCES.." "..index)
@@ -536,7 +530,7 @@ function module:CreateFavouriteButton()
 	bu.title = L["FavouriteMode"]
 	Core.AddTooltip(bu, "ANCHOR_TOP")
 
-	toggleButtons[2] = bu
+	registerModeButton(2, bu)
 
 	return bu
 end
@@ -550,8 +544,7 @@ local function favouriteOnClick(self)
 	local link = info and info.hyperlink
 	local itemID = info and info.itemID
 
-	if texture and quality > LE_ITEM_QUALITY_POOR then
-		ClearCursor()
+	if texture and quality and quality > LE_ITEM_QUALITY_POOR then
 		module.selectItemID = itemID
 		module.CustomMenu[1].text = link
 		module.CustomMenu[1].icon = texture
@@ -568,7 +561,6 @@ StaticPopupDialogs["LAURINGUI_WIPE_JUNK_LIST"] = {
 	end,
 	whileDead = 1,
 }
-local customJunkEnable
 function module:CreateJunkButton()
 	local enabledText = DB.InfoColor..L["JunkMode Enabled"]
 
@@ -601,7 +593,7 @@ function module:CreateJunkButton()
 	bu.title = L["CustomJunkMode"]
 	Core.AddTooltip(bu, "ANCHOR_TOP")
 
-	toggleButtons[3] = bu
+	registerModeButton(3, bu)
 
 	return bu
 end
@@ -613,19 +605,17 @@ local function customJunkOnClick(self)
 	local texture = info and info.iconFileID
 	local itemID = info and info.itemID
 
-	local price = select(11, C_Item.GetItemInfo(itemID))
-	if texture and price > 0 then
+	local price = itemID and select(11, C_Item.GetItemInfo(itemID))
+	if texture and price and price > 0 then
 		if LauringUIAccountDB["CustomJunkList"][itemID] then
 			LauringUIAccountDB["CustomJunkList"][itemID] = nil
 		else
 			LauringUIAccountDB["CustomJunkList"][itemID] = true
 		end
-		ClearCursor()
 		module:UpdateAllBags()
 	end
 end
 
-local deleteEnable
 function module:CreateDeleteButton()
 	local enabledText = DB.InfoColor..L["DeleteMode Enabled"]
 
@@ -652,7 +642,7 @@ function module:CreateDeleteButton()
 	bu.title = L["ItemDeleteMode"]
 	Core.AddTooltip(bu, "ANCHOR_TOP")
 
-	toggleButtons[4] = bu
+	registerModeButton(4, bu)
 
 	return bu
 end
@@ -664,14 +654,17 @@ local function deleteButtonOnClick(self)
 	local texture = info and info.iconFileID
 	local quality = info and info.quality
 
-	if IsControlKeyDown() and IsAltKeyDown() and texture and (quality < LE_ITEM_QUALITY_RARE) then
+	if IsControlKeyDown() and IsAltKeyDown() and texture and not info.isLocked and quality and (quality < LE_ITEM_QUALITY_RARE) then
 		PickupContainerItem(self.bagId, self.slotId)
-		DeleteCursorItem()
+		local kind, id = GetCursorInfo()
+		if kind == "item" and id == info.itemID then DeleteCursorItem() end
 	end
 end
 
 function module:ButtonOnClick(btn)
-	if btn ~= "LeftButton" then return end
+	self = self:GetParent()
+	if btn ~= "LeftButton" then return self:OnClick(btn) end
+	if InCombatLockdown() or GetCursorInfo() then return end
 	splitOnClick(self)
 	favouriteOnClick(self)
 	customJunkOnClick(self)
@@ -680,7 +673,7 @@ end
 
 function module:UpdateAllBags()
 	if self.Bags and self.Bags:IsShown() then
-		self.Bags:BAG_UPDATE()
+		self.Bags:OnEvent("BAG_UPDATE")
 	end
 end
 
@@ -704,7 +697,7 @@ function module:IsAcceptableQuestItem(link)
 		for i = 2, Core.ScanTip:NumLines() do
 			local line = _G["LauringUI_ScanTooltipTextLeft"..i]
 			local lineText = line and line:GetText()
-			if lineText and strmatch(lineText, ITEM_STARTS_QUEST) then
+			if not issecretvalue(lineText) and lineText and strmatch(lineText, ITEM_STARTS_QUEST) then
 				canAccept = true
 				questItemCache[link] = true
 				break
@@ -727,12 +720,16 @@ function module:OnLogin()
 	local Backpack = cargBags:NewImplementation("LauringUI_Backpack")
 	Backpack:RegisterBlizzard()
 	Backpack:HookScript("OnShow", function() PlaySound(SOUNDKIT.IG_BACKPACK_OPEN) end)
-	Backpack:HookScript("OnHide", function() PlaySound(SOUNDKIT.IG_BACKPACK_CLOSE) end)
+	Backpack:HookScript("OnHide", function()
+		cargBags.StopSort()
+		PlaySound(SOUNDKIT.IG_BACKPACK_CLOSE)
+	end)
 
 	module.Bags = Backpack
+	Backpack:RegisterEvent("PLAYER_REGEN_DISABLED", module, refreshModeButtons)
+	Backpack:RegisterEvent("PLAYER_REGEN_ENABLED", module, refreshModeButtons)
 	cargBags.BagGroups = {}
-	cargBags.BagGroups[0] = 0	-- backpack
-	cargBags.BagGroups[-1] = 0	-- bank
+	cargBags.BagGroups[Enum.BagIndex.Backpack] = 0
 
 	local f = {}
 	local filters = module:GetFilters()
@@ -833,9 +830,13 @@ function module:OnLogin()
 		Core.CreateBD(self, .3)
 		self:SetBackdropColor(.3, .3, .3, .3)
 
-		local parentFrame = CreateFrame("Frame", nil, self)
+		local parentFrame = CreateFrame("Button", nil, self)
 		parentFrame:SetAllPoints()
-		parentFrame:SetFrameLevel(5)
+		parentFrame:SetMouseMotionEnabled(false)
+		parentFrame:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		parentFrame:SetScript("OnClick", module.ButtonOnClick)
+		self.modeButton = parentFrame
+		updateModeButton(self)
 
 		self.Favourite = parentFrame:CreateTexture(nil, "ARTWORK")
 		self.Favourite:SetAtlas("collections-icon-favorites")
@@ -849,13 +850,20 @@ function module:OnLogin()
 			self.glowFrame = Core.CreateGlowFrame(self, iconSize)
 		end
 
-		self:HookScript("OnClick", module.ButtonOnClick)
+	end
+
+	function MyButton:OnRelease()
+		self.iLvl:SetText("")
+		self.Favourite:Hide()
+		self.Quest:Hide()
+		self.UpgradeIcon:Hide()
+		self.JunkIcon:Hide()
+		if self.glowFrame then Core.HideOverlayGlow(self.glowFrame) end
 	end
 
 	function MyButton:ItemOnEnter()
 		if self.glowFrame then
 			Core.HideOverlayGlow(self.glowFrame)
-			C_NewItems_RemoveNewItem(self.bagId, self.slotId)
 		end
 	end
 
@@ -887,6 +895,7 @@ function module:OnLogin()
 	end
 
 	function MyButton:OnUpdateButton(item)
+		updateModeButton(self)
 		if self.JunkIcon then
 			if (MerchantFrame:IsShown() or customJunkEnable) and (item.quality == LE_ITEM_QUALITY_POOR or LauringUIAccountDB["CustomJunkList"][item.id]) and item.hasPrice then
 				self.JunkIcon:Show()
@@ -1053,7 +1062,7 @@ function module:OnLogin()
 		local buttons = {}
 		buttons[1] = module.CreateCloseButton(self, f)
 		if name == "Bag" then
-			module.CreateBagBar(self, settings, NUM_BAG_SLOTS)
+			module.CreateBagBar(self, settings)
 			buttons[2] = module.CreateSortButton(self, name)
 			buttons[3] = module.CreateBagToggle(self)
 			buttons[4] = module.CreateKeyToggle(self)
@@ -1062,7 +1071,7 @@ function module:OnLogin()
 			buttons[7] = module.CreateJunkButton(self)
 			buttons[8] = module.CreateDeleteButton(self)
 		elseif name == "Bank" then
-			module.CreateBagBar(self, settings, NUM_BANKBAGSLOTS)
+			module.CreateBagBar(self, settings)
 			buttons[2] = module.CreateBagToggle(self)
 			buttons[3] = module.CreateSortButton(self, name)
 		end
@@ -1124,13 +1133,17 @@ function module:OnLogin()
 		self.Icon:SetTexCoord(unpack(DB.TexCoord))
 	end
 
-	function BagButton:OnUpdate()
-		local id = GetInventoryItemID("player", (self.GetInventorySlot and self:GetInventorySlot()) or self.invID)
-		if not id then return end
-		local _, _, quality, _, _, _, _, _, _, _, _, classID, subClassID = C_Item.GetItemInfo(id)
+	function BagButton:OnUpdate(id)
+		if not id then
+			cargBags.BagGroups[self.bagId] = 0
+			self:SetBackdropBorderColor(0, 0, 0)
+			return
+		end
+		local _, _, quality = C_Item.GetItemInfo(id)
+		local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(id)
 		if not quality or quality == 1 then quality = 0 end
 		local color = DB.QualityColors[quality]
-		if not self.hidden and not self.notBought then
+		if not self.hidden then
 			self:SetBackdropBorderColor(color.r, color.g, color.b)
 		else
 			self:SetBackdropBorderColor(0, 0, 0)
@@ -1174,8 +1187,4 @@ function module:OnLogin()
 			end
 		end
 	end
-
-	-- Fixes
-	BankFrame.GetRight = function() return f.bank:GetRight() end
-	BankFrameItemButton_Update = Core.Dummy
 end

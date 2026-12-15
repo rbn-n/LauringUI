@@ -31,12 +31,7 @@ local cargBags = ns.cargBags
 local function ItemButton_Scaffold(self)
 	self:SetSize(37, 37)
 
-	local name = self:GetName()
-	self.Icon = _G[name.."IconTexture"]
-	self.Count = _G[name.."Count"]
-	self.Cooldown = _G[name.."Cooldown"]
-	self.Quest = _G[name.."IconQuestTexture"]
-	self.Border = _G[name.."NormalTexture"]
+	self.Icon = self.icon
 end
 
 --[[!
@@ -55,7 +50,9 @@ local function ItemButton_Update(self, item)
 	end
 	self.count = item.count -- Thank you Blizz for not using local variables >.> (BankFrame.lua @ 234 )
 
-	self:UpdateCooldown(item)
+	self:SetHasItem(item.texture)
+	self:SetReadable(item.readable)
+	self:UpdateSlotCooldown(item)
 	self:UpdateLock(item)
 	self:UpdateQuest(item)
 
@@ -98,14 +95,6 @@ local function ItemButton_UpdateQuest(self, item)
 	if(self.OnUpdateQuest) then self:OnUpdateQuest(item) end
 end
 
-local function ItemButton_OnEnter(self)
-	if(self.ItemOnEnter) then self:ItemOnEnter() end
-end
-
-local function ItemButton_OnLeave(self)
-	if(self.ItemOnLeave) then self:ItemOnLeave() end
-end
-
 cargBags:RegisterScaffold("Default", function(self)
 	self.glowTex = "Interface\\Buttons\\UI-ActionButton-Border" --! @property glowTex <string> The textures used for the glow
 	self.glowAlpha = 0.8 --! @property glowAlpha <number> The alpha of the glow texture
@@ -113,7 +102,6 @@ cargBags:RegisterScaffold("Default", function(self)
 	self.glowCoords = { 14/64, 50/64, 14/64, 50/64 } --! @property glowCoords <table> Indexed table of texCoords for the glow texture
 	self.bgTex = nil --! @property bgTex <string> Texture used as a background if no item is in the slot
 
-	self.CreateFrame = ItemButton_CreateFrame
 	self.Scaffold = ItemButton_Scaffold
 
 	self.Update = ItemButton_Update
@@ -121,6 +109,4 @@ cargBags:RegisterScaffold("Default", function(self)
 	self.UpdateLock = ItemButton_UpdateLock
 	self.UpdateQuest = ItemButton_UpdateQuest
 
-	self.OnEnter = ItemButton_OnEnter
-	self.OnLeave = ItemButton_OnLeave
 end)

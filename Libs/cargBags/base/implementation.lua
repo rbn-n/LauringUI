@@ -82,12 +82,20 @@ function Implementation:OnShow()
 		if not(InCombatLockdown()) then -- initialization of bags in combat taints the itembuttons within - Lars Norberg
 			self:Init()
 		else
+			self:RegisterEvent("PLAYER_REGEN_ENABLED", self, self.ResumeInit)
 			return
 		end
 	end
 
 	if(self.OnOpen) then self:OnOpen() end
 	self:OnEvent("BAG_UPDATE")
+end
+
+function Implementation:ResumeInit()
+	if self.notInited then
+		self:OnShow()
+		if self:AtBank() and self.OnBankOpened then self:OnBankOpened() end
+	end
 end
 
 --[[!
@@ -98,7 +106,7 @@ function Implementation:OnHide()
 	if(self.notInited) then return end
 
 	if(self.OnClose) then self:OnClose() end
-	if(self:AtBank()) then CloseBankFrame() end
+	if(self:AtBank()) then C_Bank.CloseBankFrame() end
 end
 
 --[[!
@@ -231,6 +239,9 @@ end
 function Implementation:OnEvent(event, ...)
 	if(not (self.events[event] and self:IsShown())) then return end
 
+	if event == "BAG_UPDATE" and self.events.bagBarUpdate then
+		self:OnEvent("bagBarUpdate")
+	end
 	for key, func in pairs(self.events[event]) do
 		func(key, event, ...)
 	end
@@ -260,7 +271,7 @@ function Implementation:Init()
 	self:RegisterEvent("MERCHANT_SHOW", self, self.BAG_UPDATE)
 	self:RegisterEvent("BAG_UPDATE_COOLDOWN", self, self.BAG_UPDATE_COOLDOWN)
 	self:RegisterEvent("ITEM_LOCK_CHANGED", self, self.ITEM_LOCK_CHANGED)
-	self:RegisterEvent("PLAYERBANKSLOTS_CHANGED", self, self.PLAYERBANKSLOTS_CHANGED)
+	self:RegisterEvent("ITEM_DATA_LOAD_RESULT", self, self.ITEM_DATA_LOAD_RESULT)
 	self:RegisterEvent("UNIT_QUEST_LOG_CHANGED", self, self.UNIT_QUEST_LOG_CHANGED)
 	self:RegisterEvent("BAG_CLOSED", self, self.BAG_CLOSED)
 end
@@ -309,7 +320,7 @@ function Implementation:GetItemInfo(bagID, slotID, i)
 	i.bagId = bagID
 	i.slotId = slotID
 
-	local texture, count, locked, quality, itemLink, noValue, itemID
+	local _
 	local info = C_Container.GetContainerItemInfo(bagID, slotID)
 	if info then
 		i.texture, i.count, i.locked, i.quality, i.link, i.id, i.hasPrice = info.iconFileID, info.stackCount, info.isLocked, (info.quality or 1), info.hyperlink, info.itemID, (not info.hasNoValue)
@@ -319,19 +330,28 @@ function Implementation:GetItemInfo(bagID, slotID, i)
 		i.cdStart, i.cdFinish, i.cdEnable = C_Container.GetContainerItemCooldown(bagID, slotID)
 
 		local questInfo = C_Container.GetContainerItemQuestInfo(bagID, slotID)
-		i.isQuestItem, i.questID, i.questActive = questInfo.isQuestItem, questInfo.questID, questInfo.isActive
-
-		i.name, _, _, i.level, _, i.type, i.subType, _, i.equipLoc, _, _, i.classID, i.subClassID = GetItemInfo(i.link)
+		if questInfo then
+			i.isQuestItem, i.questID, i.questActive = questInfo.isQuestItem, questInfo.questID, questInfo.isActive
+		end
+		i.readable = info.isReadable
+		i.name, _, _, i.level, _, i.type, i.subType, _, i.equipLoc, _, _, i.classID, i.subClassID = C_Item.GetItemInfo(i.link or i.id)
+		if not i.name then
+			self.pendingItems = self.pendingItems or {}
+			if not self.pendingItems[i.id] then
+				self.pendingItems[i.id] = true
+				C_Item.RequestLoadItemDataByID(i.id)
+			end
+		end
 		i.equipLoc = _G[i.equipLoc] -- INVTYPE to localized string
 
-		if i.id == PET_CAGE then
+		if i.link and i.id == PET_CAGE then
 			local petID, petLevel, petName = strmatch(i.link, "|H%w+:(%d+):(%d+):.-|h%[(.-)%]|h")
 			i.name = petName
 			i.id = tonumber(petID) or 0
 			i.level = tonumber(petLevel) or 0
 			i.classID = Enum.ItemClass.Miscellaneous
 			i.subClassID = Enum.ItemMiscellaneousSubclass.CompanionPet
-		elseif MYTHIC_KEYSTONES[i.id] then
+		elseif i.link and MYTHIC_KEYSTONES[i.id] then
 			i.level, i.name = strmatch(i.link, "|H%w+:%d+:%d+:(%d+):.-|h%[(.-)%]|h")
 			i.level = tonumber(i.level) or 0
 		end
@@ -362,7 +382,9 @@ function Implementation:UpdateSlot(bagID, slotID)
 			container:AddButton(button)
 		end
 
-		button:Update(item)
+		button:UpdateSlotAppearance(item)
+		local search = self.activeSearch
+		if search then search.highlightFunction(button, search.currFilters:Check(item)) end
 	elseif(button) then
 		button.container:RemoveButton(button)
 		self:SetButton(bagID, slotID, nil)
@@ -370,19 +392,13 @@ function Implementation:UpdateSlot(bagID, slotID)
 	end
 end
 
-local closed
 
 --[[!
 	Updates a bag and its containing slots
 	@param bagID <number>
 ]]
-function Implementation:UpdateBag(bagID)
-	local numSlots
-	if(closed) then
-		numSlots, closed = 0
-	else
-		numSlots = GetContainerNumSlots(bagID)
-	end
+function Implementation:UpdateBag(bagID, closed)
+	local numSlots = closed and 0 or (bagID == Enum.BagIndex.Keyring and GetKeyRingSize() or GetContainerNumSlots(bagID))
 	local lastSlots = self.bagSizes[bagID] or 0
 	self.bagSizes[bagID] = numSlots
 
@@ -408,14 +424,20 @@ end
 function Implementation:BAG_UPDATE(_, bagID, slotID)
 	if self.isSorting then return end
 
-	if(bagID and slotID) then
-		self:UpdateSlot(bagID, slotID)
-	elseif(bagID) then
-		self:UpdateBag(bagID)
+	local storage = cargBags.Storage
+	if bagID then
+		if not (storage.IsCarried(bagID) or storage.BankTab(bagID) or bagID == Enum.BagIndex.Keyring) then return end
+		if slotID then self:UpdateSlot(bagID, slotID) else self:UpdateBag(bagID) end
 	else
-		for bagID = -3, 11 do
-			self:UpdateBag(bagID)
+		for id in pairs(self.bagSizes) do
+			if not (storage.IsCarried(id) or storage.BankTab(id) or id == Enum.BagIndex.Keyring) then
+				self:UpdateBag(id, true)
+				self.bagSizes[id] = nil
+			end
 		end
+		for _, id in ipairs(storage.Bag) do self:UpdateBag(id) end
+		for _, id in ipairs(storage.Bank) do self:UpdateBag(id) end
+		self:UpdateBag(Enum.BagIndex.Keyring)
 	end
 end
 
@@ -424,8 +446,7 @@ end
 	@param bagID <number>
 ]]
 function Implementation:BAG_CLOSED(event, bagID)
-	closed = bagID
-	self:BAG_UPDATE(event, bagID)
+	if self.bagSizes[bagID] then self:BAG_UPDATE(event, bagID) end
 end
 
 --[[!
@@ -438,14 +459,14 @@ function Implementation:BAG_UPDATE_COOLDOWN(_, bagID)
 			local button = self:GetButton(bagID, slotID)
 			if(button) then
 				local item = self:GetItemInfo(bagID, slotID)
-				button:UpdateCooldown(item)
+				button:UpdateSlotCooldown(item)
 			end
 		end
 	else
 		for _, container in pairs(self.contByID) do
 			for _, button in pairs(container.buttons) do
 				local item = self:GetItemInfo(button.bagId, button.slotId)
-				button:UpdateCooldown(item)
+				button:UpdateSlotCooldown(item)
 			end
 		end
 	end
@@ -468,19 +489,13 @@ function Implementation:ITEM_LOCK_CHANGED(_, bagID, slotID)
 end
 
 --[[!
-	Fired when bank bags or slots need to be updated
-	@param bagID <number>
-	@param slotID <number> [optional]
+	Refresh item filters and visuals when requested item data is available.
 ]]
-function Implementation:PLAYERBANKSLOTS_CHANGED(event, bagID, slotID)
-	if(bagID <= NUM_BANKGENERIC_SLOTS) then
-		slotID = bagID
-		bagID = -1
-	else
-		bagID = bagID - NUM_BANKGENERIC_SLOTS
+function Implementation:ITEM_DATA_LOAD_RESULT(_, itemID, success)
+	if self.pendingItems and self.pendingItems[itemID] then
+		self.pendingItems[itemID] = nil
+		if success then self:OnEvent("BAG_UPDATE") end
 	end
-
-	self:BAG_UPDATE(event, bagID, slotID)
 end
 
 --[[
