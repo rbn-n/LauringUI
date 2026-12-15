@@ -235,7 +235,7 @@ function module:RecycleBin()
 
 	local button = CreateFrame("Button", "RecycleBinToggleButton", Minimap)
 	recycleButton = button
-	button:SetSize(32, 32)
+	button:SetSize(20, 20)
 	positionControls()
 	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	button.Icon = button:CreateTexture(nil, "ARTWORK")
@@ -255,7 +255,7 @@ function module:RecycleBin()
 
 	local width, height, alpha = 220, 40, .5
 	local bin = CreateFrame("Frame", "RecycleBinFrame", UIParent)
-	bin:SetPoint("BOTTOMRIGHT", button, "BOTTOMLEFT", -3, 10)
+	bin:SetPoint("BOTTOMRIGHT", button, "BOTTOMLEFT", -3, 0)
 	bin:SetSize(width, height)
 	bin:Hide()
 
