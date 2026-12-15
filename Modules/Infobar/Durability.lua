@@ -4,11 +4,11 @@ local Core, Config, L, DB = unpack(ns)
 local module = Core:GetModule("Infobar")
 local info = module:RegisterInfobar("Dura", Config.Infobar.DurabilityPosition)
 
-local format, sort, floor, select = string.format, table.sort, math.floor, select
-local GetInventoryItemLink, GetInventoryItemDurability, GetInventoryItemTexture = GetInventoryItemLink, GetInventoryItemDurability, GetInventoryItemTexture
+local format, sort, floor = string.format, table.sort, math.floor
+local GetInventoryItemDurability, GetInventoryItemTexture = GetInventoryItemDurability, GetInventoryItemTexture
 local GetMoney, GetRepairAllCost, RepairAllItems, CanMerchantRepair = GetMoney, GetRepairAllCost, RepairAllItems, CanMerchantRepair
 local IsInGuild, CanGuildBankRepair, GetGuildBankWithdrawMoney = IsInGuild, CanGuildBankRepair, GetGuildBankWithdrawMoney
-local C_Timer_After, IsShiftKeyDown = C_Timer.After, IsShiftKeyDown
+local IsShiftKeyDown = IsShiftKeyDown
 
 local repairCostString = gsub(REPAIR_COST, HEADER_COLON, ":")
 
@@ -37,14 +37,13 @@ local function UpdateAllSlots()
 	for i = 1, #localSlots do
 		localSlots[i][3] = 1000
 		local index = localSlots[i][1]
-		if GetInventoryItemLink("player", index) then
-			local current, max = GetInventoryItemDurability(index)
-			if current then
-				localSlots[i][3] = current/max
-				numSlots = numSlots + 1
-			end
-			local iconTexture = GetInventoryItemTexture("player", index) or 134400
-			localSlots[i][4] = "|T"..iconTexture..":13:15:0:0:50:50:4:46:4:46|t " or ""
+		local current, max = GetInventoryItemDurability(index)
+		if not hasanysecretvalues(current, max) and current and max and max > 0 then
+			localSlots[i][3] = current/max
+			numSlots = numSlots + 1
+			local iconTexture = GetInventoryItemTexture("player", index)
+			if issecretvalue(iconTexture) or not iconTexture then iconTexture = 134400 end
+			localSlots[i][4] = "|T"..iconTexture..":13:15:0:0:50:50:4:46:4:46|t "
 		end
 	end
 	sort(localSlots, sortSlots)
@@ -57,7 +56,7 @@ local function getDurabilityColor(percent)
 end
 
 info.eventList = {
-	"UPDATE_INVENTORY_DURABILITY", "PLAYER_ENTERING_WORLD"
+	"UPDATE_INVENTORY_DURABILITY", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD"
 }
 
 info.onEvent = function(self, event)
@@ -71,6 +70,8 @@ info.onEvent = function(self, event)
 	else
 		self.text:SetText(L["D"]..": "..DB.MyColor..NONE)
 	end
+
+	if GameTooltip:IsShown() and GameTooltip:IsOwned(self) then self:onEnter() end
 end
 
 info.onMouseUp = function(self, btn)
@@ -89,6 +90,13 @@ local repairlist = {
 	[2] = "|cffffff55"..L["NFG"]
 }
 
+local function GetSlotRepairCost(slot)
+	local data = C_TooltipInfo.GetInventoryItem("player", slot)
+	if issecretvalue(data) or not data or not canaccesstable(data) then return end
+	local cost = data.repairCost
+	if not issecretvalue(cost) and type(cost) == "number" and cost >= 0 then return cost end
+end
+
 info.onEnter = function(self)
 	local _, anchor, offset = module:GetTooltipAnchor(info)
 	GameTooltip:SetOwner(self, "ANCHOR_"..anchor, 0, offset)
@@ -104,14 +112,17 @@ info.onEnter = function(self)
 			local slotIcon = localSlots[i][4]
 			GameTooltip:AddDoubleLine(slotIcon..localSlots[i][2], cur.."%", 1,1,1, getDurabilityColor(cur))
 
-			Core.ScanTip:SetOwner(UIParent, "ANCHOR_NONE")
-			totalCost = totalCost + select(3, Core.ScanTip:SetInventoryItem("player", slot))
+			-- A partial sum would understate the cost of the equipped gear.
+			if totalCost and localSlots[i][3] < 1 then
+				local cost = GetSlotRepairCost(slot)
+				totalCost = cost and totalCost + cost
+			end
 		end
 	end
 
-	if totalCost > 0 then
+	if not totalCost or totalCost > 0 then
 		GameTooltip:AddLine(" ")
-		GameTooltip:AddDoubleLine(repairCostString, module:GetMoneyString(totalCost), .6,.8,1, 1,1,1)
+		GameTooltip:AddDoubleLine(repairCostString, totalCost and module:GetMoneyString(totalCost) or UNKNOWN, .6,.8,1, 1,1,1)
 	end
 
 	GameTooltip:AddDoubleLine(" ", DB.LineString)
@@ -123,11 +134,12 @@ end
 info.onLeave = Core.HideTooltip
 
 -- Auto repair
-local isShown, isBankEmpty, autoRepair, repairAllCost, canRepair
+local isShown, isBankEmpty, autoRepair, repairAllCost, repairTimer
 
 local function delayFunc()
+	repairTimer = nil
 	if isBankEmpty then
-		autoRepair(true)
+		if LauringUIAccountDB.RepairType == 1 and CanMerchantRepair() then autoRepair(true) end
 	else
 		print(format(DB.InfoColor.."%s|r%s", L["Guild repair"], module:GetMoneyString(repairAllCost, true)))
 	end
@@ -139,10 +151,14 @@ function autoRepair(override)
 	isBankEmpty = false
 
 	local myMoney = GetMoney()
+	local canRepair
 	repairAllCost, canRepair = GetRepairAllCost()
 
-	if canRepair and repairAllCost > 0 then
-		if (not override) and LauringUIAccountDB["RepairType"] == 1 and IsInGuild() and CanGuildBankRepair() and GetGuildBankWithdrawMoney() >= repairAllCost then
+	if canRepair and repairAllCost and repairAllCost > 0 then
+		local useGuild = not override and LauringUIAccountDB.RepairType == 1 and IsInGuild() and CanGuildBankRepair()
+		local limit = useGuild and GetGuildBankWithdrawMoney()
+		if useGuild and not limit then return end
+		if limit and limit >= repairAllCost then
 			RepairAllItems(true)
 		else
 			if myMoney > repairAllCost then
@@ -155,7 +171,7 @@ function autoRepair(override)
 			end
 		end
 
-		C_Timer_After(.5, delayFunc)
+		repairTimer = C_Timer.NewTimer(.5, delayFunc)
 	end
 end
 
@@ -167,6 +183,10 @@ end
 
 local function MerchantClose()
 	isShown = false
+	if repairTimer then
+		repairTimer:Cancel()
+		repairTimer = nil
+	end
 	Core:UnregisterEvent("UI_ERROR_MESSAGE", checkBankFund)
 	Core:UnregisterEvent("MERCHANT_CLOSED", MerchantClose)
 end
