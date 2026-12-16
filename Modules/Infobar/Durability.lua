@@ -59,6 +59,69 @@ info.eventList = {
 	"UPDATE_INVENTORY_DURABILITY", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD"
 }
 
+local function OnMouseUp(_, btn)
+	if btn == "MiddleButton" then
+		LauringUIAccountDB["RepairType"] = mod(LauringUIAccountDB["RepairType"] + 1, 3)
+		info:onEnter()
+	end
+end
+
+local function BindCharacterButton()
+	if InCombatLockdown() then
+		Core:RegisterEvent("PLAYER_REGEN_ENABLED", BindCharacterButton)
+		return
+	end
+	Core:UnregisterEvent("PLAYER_REGEN_ENABLED", BindCharacterButton)
+
+	-- Let Blizzard's secure click handler open the panel. Calling ToggleCharacter
+	-- from addon Lua carries taint into the native status bar text update.
+	local button = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+	button:Hide()
+	button:SetFrameLevel(info:GetFrameLevel() + 1)
+	button:SetHitRectInsets(0, 0, -10, -10)
+	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	button:SetAttribute("useOnKeyDown", false)
+	button:SetAttribute("*type1", "click")
+	button:SetAttribute("*type2", "click")
+	button:SetAttribute("clickbutton", CharacterMicroButton)
+	button:SetScript("OnMouseUp", OnMouseUp)
+	button:SetMouseMotionEnabled(false) -- Keep hover and tooltip ownership on info.
+
+	-- Each info frame is anchored to a FontString. Keep the protected button's
+	-- entire anchor chain frame-only, relative to the movable bar background.
+	local left = tContains(module.leftModules, "dura")
+	local bar = left and LauringUILeftInfobar or LauringUIRightInfobar
+	local function UpdateBounds()
+		if InCombatLockdown() then
+			Core:RegisterEvent("PLAYER_REGEN_ENABLED", UpdateBounds)
+			return
+		end
+		Core:UnregisterEvent("PLAYER_REGEN_ENABLED", UpdateBounds)
+		local x, y, width, height = info:GetRect()
+		local bx, by = bar:GetRect()
+		if hasanysecretvalues(x, y, width, height, bx, by) or not x or not bx
+			or not info:IsShown() or width <= 0 or height <= 0 then
+			button:Hide()
+			return
+		end
+		button:SetSize(width, height)
+		button:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", x - bx, y - by)
+		button:Show()
+	end
+
+	-- A preceding label changing width also moves Durability.
+	for _, name in ipairs(left and module.leftModules or module.rightModules) do
+		local entry = module.modules[name]
+		entry:HookScript("OnSizeChanged", UpdateBounds)
+		if entry == info then break end
+	end
+	info:HookScript("OnShow", UpdateBounds)
+	info:HookScript("OnHide", UpdateBounds)
+	Core:RegisterEvent("UI_SCALE_CHANGED", UpdateBounds)
+	UpdateBounds()
+end
+
+local bindingRequested
 info.onEvent = function(self, event)
 	if event == "PLAYER_ENTERING_WORLD" then
 		self:UnregisterEvent(event)
@@ -71,17 +134,11 @@ info.onEvent = function(self, event)
 		self.text:SetText(L["D"]..": "..DB.MyColor..NONE)
 	end
 
-	if GameTooltip:IsShown() and GameTooltip:IsOwned(self) then self:onEnter() end
-end
-
-info.onMouseUp = function(self, btn)
-	if btn == "MiddleButton" then
-		LauringUIAccountDB["RepairType"] = mod(LauringUIAccountDB["RepairType"] + 1, 3)
-		self:onEnter()
-	else
-		--if InCombatLockdown() then UIErrorsFrame:AddMessage(DB.InfoColor..ERR_NOT_IN_COMBAT) return end -- fix by LibShowUIPanel
-		ToggleCharacter("PaperDollFrame")
+	if not bindingRequested then
+		bindingRequested = true
+		EventUtil.ContinueOnAddOnLoaded("Blizzard_MicroMenu", BindCharacterButton)
 	end
+	if GameTooltip:IsShown() and GameTooltip:IsOwned(self) then self:onEnter() end
 end
 
 local repairlist = {

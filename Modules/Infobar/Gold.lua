@@ -45,8 +45,27 @@ local function getClassIcon(class)
 	return classStr or ""
 end
 
+local function FreeBagSlots()
+	if C_Container.CalculateTotalNumberOfFreeBagSlots then
+		return C_Container.CalculateTotalNumberOfFreeBagSlots()
+	end
+
+	-- Only general-purpose carried slots can accept arbitrary loot.
+	local total = 0
+	for _, bag in ipairs(ns.cargBags.Storage.Bag) do
+		local size = C_Container.GetContainerNumSlots(bag)
+		if issecretvalue(size) or not size or (bag == Enum.BagIndex.Backpack and size == 0) then return end
+		if size > 0 then
+			local free, family = C_Container.GetContainerNumFreeSlots(bag)
+			if hasanysecretvalues(free, family) or not free or not family then return end
+			if family == 0 then total = total + free end
+		end
+	end
+	return total
+end
+
 local function getSlotString()
-	local num = C_Container.CalculateTotalNumberOfFreeBagSlots()
+	local num = FreeBagSlots()
 	if issecretvalue(num) or not num then return L["Bags"]..": "..UNKNOWN end
 	if num < 10 then
 		return format(slotString, "|cffff0000", num)
