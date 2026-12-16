@@ -78,8 +78,8 @@ function UF:CreatePowerBar(frame)
     Core:SmoothBar(power)
     power.frequentUpdates = true
 
-	Core.CreateHealthBorder(power, 1)
-    Core.CreateShadow(power, 5)
+    Core.CreateBorder(power, 1, 0)
+    Core.ApplyPanelShadow(power)
 
     frame.Power = power
     frame.Power.bg = background

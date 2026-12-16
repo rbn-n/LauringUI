@@ -42,8 +42,8 @@ function UF:CreateHealthBar(frame)
 
     Core:SmoothBar(health)
 
-    Core.CreateHealthBorder(health, 1)
-    Core.CreateShadow(health, 5)
+    Core.CreateBorder(health, 1, 0)
+    Core.ApplyPanelShadow(health)
 
     if frame.mystyle == "Pet" and DB.MyClass == "HUNTER" then
         frame:RegisterEvent("UNIT_HAPPINESS", function(self)

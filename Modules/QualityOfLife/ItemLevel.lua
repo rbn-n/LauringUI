@@ -58,7 +58,7 @@ end
 function QoL:CreateColorBorder()
 	local frame = CreateFrame("Frame", nil, self)
 	frame:SetAllPoints()
-	self.colorBG = Core.CreatePixelShadow(frame, 2)
+	self.colorBG = Core.CreateShadow(frame, 2)
 	self.colorBG:SetFrameLevel(5)
 end
 

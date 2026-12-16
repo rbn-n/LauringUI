@@ -273,9 +273,8 @@ function Nameplates:UpdateThreatColor(_, unit)
 end
 
 local function CreateThreatColor(frame)
-	local threatIndicator = Core.CreatePixelShadow(frame.backdrop, nil, true)
+	local threatIndicator = Core.CreateShadow(frame.backdrop)
 	threatIndicator:Hide()
-	frame.backdrop.__shadow = nil
 
 	frame.ThreatIndicator = threatIndicator
 	frame.ThreatIndicator.Override = Nameplates.UpdateThreatColor
@@ -323,7 +322,7 @@ local function AddTargetIndicator(frame)
 	targetIndicator:SetFrameLevel(0)
 	targetIndicator:Hide()
 
-	targetIndicator.Glow = Core.CreatePixelShadow(targetIndicator, 8, true)
+	targetIndicator.Glow = Core.CreateShadow(targetIndicator, 8)
 	Core.AnchorOutside(targetIndicator.Glow, frame.backdrop, 8, 8)
 	targetIndicator.Glow:SetBackdropBorderColor(1, 1, 1)
 	targetIndicator.Glow:SetFrameLevel(0)
@@ -663,7 +662,6 @@ function Nameplates:Create()
 	health:SetAllPoints()
 	health:SetStatusBarTexture(DB.StatusBarTexture2)
 	self.backdrop = Core.CreateShadowedBackdrop(health)
-	self.backdrop.__shadow = nil
 	Core:SmoothBar(health)
 
 	self.Health = health

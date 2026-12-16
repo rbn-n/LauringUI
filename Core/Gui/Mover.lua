@@ -56,13 +56,33 @@ end
 local MoverList, MoverFrame = {}, nil
 local updater
 
+local function CreateMoverBackdropHost(parent)
+	local bg = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+	bg:SetAllPoints(parent)
+	local strata = parent:GetFrameStrata()
+	if not issecretvalue(strata) then bg:SetFrameStrata(strata) end
+	local level = parent:GetFrameLevel()
+	if not issecretvalue(level) then
+		bg:SetFrameLevel(level > 0 and level - 1 or 0)
+	end
+	return bg
+end
+
+local function CreateMoverBackdrop(parent)
+	local bg = CreateMoverBackdropHost(parent)
+	Core.CreateBorder(bg, 2)
+	Core.CreatePanelBackgroundTexture(bg)
+	Core.ApplyPanelShadow(bg, 3)
+	return bg
+end
+
 function Core:Mover(text, value, anchor, width, height)
 	local key = "Mover"
 
 	local mover = CreateFrame("Frame", nil, UIParent)
 	mover:SetWidth(width or self:GetWidth())
 	mover:SetHeight(height or self:GetHeight())
-	mover.bg = Core.CreateMoverBackdrop(mover)
+	mover.bg = CreateMoverBackdrop(mover)
 	mover:Hide()
 	mover.text = Core.CreateFontString(mover, DB.Font[2], text)
 	mover.text:SetWordWrap(true)

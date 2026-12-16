@@ -73,7 +73,7 @@ local function CreateAnnouncementButtons(frame)
 		button:SetSize(17, 17)
 		button:SetPoint("RIGHT", previous, "LEFT", -3, 0)
 		Core.CreateIcon(button, DB.StatusBarTexture, true)
-		Core.CreatePixelShadow(button)
+		button.__shadow = Core.CreateShadow(button)
 		button.Icon:SetVertexColor(data[3], data[4], data[5])
 		button.channel = data[1]
 		button.sent = {}

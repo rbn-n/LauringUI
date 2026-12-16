@@ -322,7 +322,7 @@ function module:RecycleBin()
 			end
 		end
 		child:SetSize(34, 34)
-		Core.CreatePixelShadow(child, 3)
+		child.__shadow = child.__shadow or Core.CreateShadow(child, 3)
 
 		child:SetParent(bin)
 		if child:HasScript("OnDragStop") then child:SetScript("OnDragStop", nil) end

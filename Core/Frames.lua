@@ -11,23 +11,34 @@ local borders = {
 
 function Core.ApplyPanelStyle(frame)
     Core.CreatePanelBackgroundTexture(frame)
-	Core.CreateBorder(frame, 1.1)
-	Core.CreateShadow(frame, 5)
+    Core.CreateBorder(frame, 1.1)
+    Core.ApplyPanelShadow(frame)
 end
 
-function Core.CreateBorder(frame, outset)
+function Core.CreateBorder(frame, outset, fillAlpha)
+    if frame.__border then return frame.__border end
+    outset = outset or 1
+    if fillAlpha == nil then fillAlpha = .6 end
+
     local border = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     border:SetFrameLevel(1)
-    border:SetFrameStrata(frame:GetFrameStrata())
+    local strata = frame:GetFrameStrata()
+    if not issecretvalue(strata) then border:SetFrameStrata(strata) end
     border:SetPoint("TOPLEFT", -outset, outset)
     border:SetPoint("BOTTOMRIGHT", outset, -outset)
     border:SetBackdrop(borders)
-    border:SetBackdropColor(0.1, 0.1, 0.1, 0.6)
+    if fillAlpha == 0 then
+        border:SetBackdropColor(1, 0, 0, 0)
+    else
+        border:SetBackdropColor(0.1, 0.1, 0.1, fillAlpha)
+    end
     border:SetBackdropBorderColor(0, 0, 0)
     frame.__border = border
+    return border
 end
 
 function Core.CreatePanelBackgroundTexture(frame)
+    if frame.__backdrop then return end
     local background = frame:CreateTexture(nil, "BACKGROUND")
     background:SetTexture(DB.StatusBarTexture)
     background:SetAllPoints()
@@ -35,40 +46,37 @@ function Core.CreatePanelBackgroundTexture(frame)
     frame.__backdrop = background
 end
 
-local shadowBackdrop = {
-	edgeFile = DB.GlowTexture,
-}
+-- BackdropTemplate retains the definition by reference, including on resize.
+local shadowBackdrops = {}
+function Core.CreateShadow(owner, size)
+    size = size or 5
+    local backdrop = shadowBackdrops[size]
+    if not backdrop then
+        backdrop = {edgeFile = DB.GlowTexture, edgeSize = size}
+        shadowBackdrops[size] = backdrop
+    end
 
-function Core.CreateShadow(frame, size)
-    if frame.__shadow then return end
-
-    local shadow = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-
-    shadowBackdrop.edgeSize = size or 5
-
-    shadow:SetFrameLevel(1)
-    shadow:SetFrameStrata(frame:GetFrameStrata())
+    local parent = owner:IsObjectType("Texture") and owner:GetParent() or owner
+    local shadow = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     shadow:SetPoint("TOPLEFT", -size, size)
     shadow:SetPoint("BOTTOMRIGHT", size, -size)
-    shadow:SetBackdrop(shadowBackdrop)
+    shadow:SetBackdrop(backdrop)
     shadow:SetBackdropBorderColor(0, 0, 0, .4)
+    shadow:SetFrameLevel(1)
+    return shadow
+end
 
+-- Panels pin their standard shadow to the owner's strata. Other effects inherit it.
+function Core.ApplyPanelShadow(frame, size)
+    if frame.__shadow then return end
+    local shadow = Core.CreateShadow(frame, size)
+    local strata = frame:GetFrameStrata()
+    if not issecretvalue(strata) then shadow:SetFrameStrata(strata) end
     frame.__shadow = shadow
 end
 
 function Core.ResetBorderColor(frame)
     frame:SetBackdropBorderColor(0, 0, 0)
-end
-
-function Core.CreateHealthBorder(frame, outset)
-    local border = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-    border:SetFrameLevel(1)
-    border:SetFrameStrata(frame:GetFrameStrata())
-    border:SetPoint("TOPLEFT", -outset, outset)
-    border:SetPoint("BOTTOMRIGHT", outset, -outset)
-    border:SetBackdrop(borders)
-    border:SetBackdropColor(1, 0, 0, 0)
-    border:SetBackdropBorderColor(0, 0, 0)
 end
 
 function Core.SetFont(fontObject, size)
@@ -92,22 +100,6 @@ function Core.CreateFontString(parent, size, text, color, anchor, x, y)
     end
 
     return fs
-end
-
-local function CreateMoverBackdropHost(parent)
-    local bg = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    bg:SetAllPoints(parent)
-    bg:SetFrameStrata(parent:GetFrameStrata())
-    bg:SetFrameLevel(parent:GetFrameLevel() - 1)
-    return bg
-end
-
-function Core.CreateMoverBackdrop(parent)
-    local bg = CreateMoverBackdropHost(parent)
-    Core.CreateBorder(bg, 2)
-    Core.CreatePanelBackgroundTexture(bg)
-    Core.CreateShadow(bg, 3)
-    return bg
 end
 
 local function DisablePixelSnap(frame)
@@ -146,24 +138,6 @@ function Core.AnchorOutside(region, anchor, xOffset, yOffset, anchor2)
     DisablePixelSnap(region)
     region:SetPoint("TOPLEFT", anchor, "TOPLEFT", -xOffset, yOffset)
     region:SetPoint("BOTTOMRIGHT", anchor2 or anchor, "BOTTOMRIGHT", xOffset, -yOffset)
-end
-
-function Core.CreatePixelShadow(owner, size)
-    if owner.__shadow then return end
-    size = size or 5
-
-    local frame = owner
-    if owner:IsObjectType("Texture") then frame = owner:GetParent() end
-
-    shadowBackdrop.edgeSize = size
-    owner.__shadow = CreateFrame("Frame", nil, frame, "BackdropTemplate")
-    owner.__shadow:SetPoint("TOPLEFT", -size, size)
-    owner.__shadow:SetPoint("BOTTOMRIGHT", size, -size)
-    owner.__shadow:SetBackdrop(shadowBackdrop)
-    owner.__shadow:SetBackdropBorderColor(0, 0, 0, .4)
-    owner.__shadow:SetFrameLevel(1)
-
-    return owner.__shadow
 end
 
 function Core.CreateGlowFrame(parent, size)
@@ -215,7 +189,9 @@ function Core.CreateBackdropFrame(owner, alpha, withGradient)
 
     local bg = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     Core.AnchorOutside(bg, owner)
-    bg:SetFrameLevel(lvl == 0 and 0 or lvl - 1)
+    if not issecretvalue(lvl) then
+        bg:SetFrameLevel(lvl > 0 and lvl - 1 or 0)
+    end
     Core.ApplyBackdrop(bg, alpha)
     if withGradient then
         owner.__gradient = Core.CreateBackdropGradient(bg)
@@ -225,13 +201,15 @@ function Core.CreateBackdropFrame(owner, alpha, withGradient)
 end
 
 function Core.CreateShadowedBackdrop(owner, alpha, x, y, x2, y2)
+    if owner.__shadowedBackdrop then return owner.__shadowedBackdrop end
     local bg = Core.CreateBackdropFrame(owner, alpha)
     if x then
         bg:SetPoint("TOPLEFT", owner, x, y)
         bg:SetPoint("BOTTOMRIGHT", owner, x2, y2)
     end
-    Core.CreatePixelShadow(bg)
+    bg.__shadow = Core.CreateShadow(bg)
     Core.CreateDecorativeBackgroundTexture(bg)
+    owner.__shadowedBackdrop = bg
 
     return bg
 end
@@ -246,10 +224,13 @@ function Core.CreateBackdropGradient(parent)
     return tex
 end
 
-local defaultBackdrop = {bgFile = DB.BackgroundTexture, edgeFile = DB.BackgroundTexture}
+local defaultBackdrop
 function Core.ApplyBackdrop(frame, alpha)
     alpha = alpha or 0.6
-    defaultBackdrop.edgeSize = Config.PixelMultiplexer
+    local pixel = Config.PixelMultiplexer
+    if not defaultBackdrop or defaultBackdrop.edgeSize ~= pixel then
+        defaultBackdrop = {bgFile = DB.BackgroundTexture, edgeFile = DB.BackgroundTexture, edgeSize = pixel}
+    end
     frame:SetBackdrop(defaultBackdrop)
     frame:SetBackdropColor(0.1, 0.1, 0.1, alpha)
     frame:SetBackdropBorderColor(0, 0, 0)
@@ -287,7 +268,7 @@ end
 function Core.ApplyItemIconStyle(icon, withShadow)
     icon:SetTexCoord(x1, x2, y1, y2)
     local bg = Core.CreateBackdropFrame(icon, .25) -- exclude from opacity control
-    if withShadow then Core.CreatePixelShadow(bg) end
+    if withShadow then bg.__shadow = Core.CreateShadow(bg) end
     return bg
 end
 
