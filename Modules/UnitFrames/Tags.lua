@@ -69,7 +69,7 @@ local function FormatResource(unit, mode, current, maximum, missing, percent, de
 			text = format(mode == "cleanpercent" and "%.0f" or decimals == 1 and "%.1f" or "%.0f", per)
 		else
 			per = Core:Round(per, decimals)
-			if per == 100 then
+			if mode ~= "cleanpercent" and per == 100 then
 				if mode == "currentpercent" then return FormatAmount(current(unit)) end
 				return
 			end

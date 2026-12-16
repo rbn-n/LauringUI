@@ -183,7 +183,17 @@ function UF:CreateHealthAndNameText(frame)
     CreateHealthText(frame, textFrame)
 end
 
+-- Let the native calculator control visibility before the tag rounds the text.
+local percentAlpha = C_CurveUtil.CreateCurve()
+percentAlpha:SetType(Enum.LuaCurveType.Step)
+percentAlpha:AddPoint(0, 1)
+percentAlpha:AddPoint(1, 0)
+
 function UF.HealthPostUpdate(element, unit, cur, max)
+    local percentText = element.__owner.percentHealthValue
+    if percentText then
+        percentText:SetAlpha(element.values:EvaluateCurrentHealthPercent(percentAlpha))
+    end
     if element.predictionOverlay then UF.UpdatePredictionVisibility(element, unit) end
     if Config.DB["General"]["ClassColoredUFs"] then
         UF.HealthPostUpdateClassColored(element, unit, cur, max)
