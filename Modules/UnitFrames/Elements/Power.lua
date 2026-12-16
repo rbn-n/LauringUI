@@ -78,8 +78,8 @@ function UF:CreatePowerBar(frame)
     Core:SmoothBar(power)
     power.frequentUpdates = true
 
-	Core:CreateHealthBorder(power, 1)
-    Core:CreateShadow(power, 5)
+	Core.CreateHealthBorder(power, 1)
+    Core.CreateShadow(power, 5)
 
     frame.Power = power
     frame.Power.bg = background
@@ -107,7 +107,7 @@ function UF:CreatePowerText(frame)
 	textFrame:SetAllPoints(frame.Power)
 
     local fontSize = Config.DB["UFs"][frame.mystyle.."FontSize"]
-    local powerText = Core.CreateFS(textFrame, fontSize - 2, "", false, "RIGHT", -3, 2)
+    local powerText = Core.CreateFontString(textFrame, fontSize - 2, "", false, "RIGHT", -3, 2)
     powerText:SetPoint("RIGHT", -3, 0)
 
     frame.powerText = powerText
@@ -132,10 +132,10 @@ function UF:CreateAltPower(frame)
 	bar:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -3)
 	bar:SetHeight(2)
 
-    Core:CreateBorder(bar, 1)
-    Core:CreateBackdrop(bar)
+    Core.CreateBorder(bar, 1)
+    Core.CreatePanelBackgroundTexture(bar)
 
-	local text = Core.CreateFS(bar, 14, "")
+	local text = Core.CreateFontString(bar, 14, "")
 	text:SetJustifyH("CENTER")
 	frame:Tag(text, "[altpower]")
 
@@ -165,7 +165,7 @@ function UF:CreateAdditionalPower(frame)
 	bar:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", 3, 0)
 	bar:SetWidth(4)
 	bar:SetStatusBarTexture(DB.StatusBarTexture2)
-	Core:StyleFrame(bar)
+	Core.ApplyPanelStyle(bar)
 	bar.colorPower = true
 	Core:SmoothBar(bar)
 
@@ -174,7 +174,7 @@ function UF:CreateAdditionalPower(frame)
 	bg:SetTexture(DB.StatusBarTexture2)
 	bg.multiplier = .25
 
-	local text = Core.CreateFS(bar, 12, "", false, "CENTER", 0, 0)
+	local text = Core.CreateFontString(bar, 12, "", false, "CENTER", 0, 0)
 
 	frame.AdditionalPower = bar
 	frame.AdditionalPower.bg = bg

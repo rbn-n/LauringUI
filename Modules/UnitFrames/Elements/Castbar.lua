@@ -385,7 +385,7 @@ local function SetupNameplateSpecifics(frame, castbar, name, timer)
 	castbar.failureFade = fade
 	castbar.majorSpells = Core:GetModule("Nameplates").MajorSpells
 
-	local spellTarget = Core.CreateFS(castbar, Config.DB["Nameplates"]["NameTextSize"] + 3)
+	local spellTarget = Core.CreateFontString(castbar, Config.DB["Nameplates"]["NameTextSize"] + 3)
 	spellTarget:ClearAllPoints()
 	spellTarget:SetJustifyH("LEFT")
 	spellTarget:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
@@ -424,8 +424,8 @@ function UF:CreateCastbar(frame)
 	end
 	castbar:SetHeight(height)
 
-	local timer = Core.CreateFS(castbar, 12, "", false, "RIGHT", -2, 0)
-	local name = Core.CreateFS(castbar, 12, "", false, "LEFT", 2, 0)
+	local timer = Core.CreateFontString(castbar, 12, "", false, "RIGHT", -2, 0)
+	local name = Core.CreateFontString(castbar, 12, "", false, "LEFT", 2, 0)
 	name:SetPoint("RIGHT", timer, "LEFT", -5, 0)
 	name:SetJustifyH("LEFT")
 

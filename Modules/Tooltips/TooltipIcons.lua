@@ -48,8 +48,8 @@ end
 
 function Tooltip:ReskinRewardIcon()
 	self.Icon:SetTexCoord(unpack(DB.TexCoord))
-	self.bg = Core.CreateBDFrame(self, 0)
-	Core:SetOutside(self.bg, self.Icon)
+	self.bg = Core.CreateBackdropFrame(self, 0)
+	Core.AnchorOutside(self.bg, self.Icon)
 
 	local iconBorder = self.IconBorder
 	iconBorder:SetAlpha(0)

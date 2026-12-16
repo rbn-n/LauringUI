@@ -233,7 +233,7 @@ function Tooltip:StatusBar_OnValueChanged(value)
 	if (value < min) or (value > max) then return end
 
 	if not self.text then
-		self.text = Core.CreateFS(self, 12, "")
+		self.text = Core.CreateFontString(self, 12, "")
 	end
 
 	local tip = self:GetParent()
@@ -257,7 +257,7 @@ function Tooltip:ReskinStatusBar()
 	self.StatusBar:SetPoint("BOTTOMRIGHT", self.bg, "TOPRIGHT", -Config.PixelMultiplexer, 3)
 	self.StatusBar:SetStatusBarTexture(DB.StatusBarTexture2)
 	self.StatusBar:SetHeight(5)
-	Core.SetBD(self.StatusBar)
+	Core.CreateShadowedBackdrop(self.StatusBar)
 end
 
 function Tooltip:GameTooltip_ShowStatusBar()
@@ -267,7 +267,7 @@ function Tooltip:GameTooltip_ShowStatusBar()
 	local bar = self.statusBarPool:GetNextActive()
 	if bar and not bar.styled then
 		Core.RemoveBlizzTextures(bar)
-		Core.CreateBDFrame(bar, .25)
+		Core.CreateBackdropFrame(bar, .25)
 		bar:SetStatusBarTexture(DB.StatusBarTexture2)
 
 		bar.styled = true
@@ -281,7 +281,7 @@ function Tooltip:GameTooltip_ShowProgressBar()
 	local bar = self.progressBarPool:GetNextActive()
 	if bar and not bar.styled then
 		Core.RemoveBlizzTextures(bar.Bar)
-		Core.CreateBDFrame(bar.Bar, .25)
+		Core.CreateBackdropFrame(bar.Bar, .25)
 		bar.Bar:SetStatusBarTexture(DB.StatusBarTexture2)
 
 		bar.styled = true
@@ -348,8 +348,8 @@ function Tooltip:ReskinTooltip()
 		if self.NineSlice then self.NineSlice:SetAlpha(0) end
 		if self.SetBackdrop then self:SetBackdrop(nil) end
 		self:DisableDrawLayer("BACKGROUND")
-		self.bg = Core.SetBD(self, 0.7)
-		Core:SetInside(self.bg, self)
+		self.bg = Core.CreateShadowedBackdrop(self, 0.7)
+		Core.AnchorInside(self.bg, self)
 		self.bg:SetFrameLevel(self:GetFrameLevel())
 
 		if self.StatusBar then
@@ -362,7 +362,7 @@ end
 
 local function UpdateItemBorder(tip, data)
 	if not tip.tipStyled then Tooltip.ReskinTooltip(tip) end
-	Core.SetBorderColor(tip.bg)
+	Core.ResetBorderColor(tip.bg)
 	if Config.DB.Tooltips.ItemQuality and data.id then
 		local quality = select(3, C_Item.GetItemInfo(data.id))
 		local color = DB.QualityColors[quality]
@@ -371,7 +371,7 @@ local function UpdateItemBorder(tip, data)
 end
 
 local function TooltipSetFont(font, size)
-	Core.SetFontSize(font, size)
+	Core.SetFont(font, size)
 	font:SetShadowColor(0, 0, 0, 0)
 end
 
@@ -438,7 +438,7 @@ function Tooltip:OnLogin()
 	for _, tip in ipairs({GameTooltip, ItemRefTooltip, ShoppingTooltip1, ShoppingTooltip2, ItemRefShoppingTooltip1, ItemRefShoppingTooltip2, EmbeddedItemTooltip}) do
 		Tooltip:RegisterDataCallback(tip, Enum.TooltipDataType.Item, UpdateItemBorder)
 		tip:HookScript("OnTooltipCleared", function(frame)
-			if not frame:IsForbidden() and frame.tipStyled then Core.SetBorderColor(frame.bg) end
+			if not frame:IsForbidden() and frame.tipStyled then Core.ResetBorderColor(frame.bg) end
 		end)
 	end
 	Tooltip:SetupTooltipFonts()
@@ -483,7 +483,7 @@ function Tooltip:SetupTooltipSkins()
 		f:HookScript("OnShow", Tooltip.ReskinTooltip)
 	end
 
-	Core.ReskinClose(ItemRefTooltip.CloseButton)
+	Core.ApplyCloseButtonStyle(ItemRefTooltip.CloseButton)
 
 	if SettingsTooltip then
 		Tooltip.ReskinTooltip(SettingsTooltip)

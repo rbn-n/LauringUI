@@ -38,7 +38,7 @@ local function StyleChatPanel(name, chatFrame)
 	local panel = CreateFrame("Frame", name, UIParent)
 	panel:SetFrameStrata(chatFrame:GetFrameStrata())
 	panel:SetFrameLevel(chatFrame:GetFrameLevel() - 1)
-	Core:StyleFrame(panel)
+	Core.ApplyPanelStyle(panel)
 	return panel
 end
 
@@ -114,17 +114,17 @@ local function GradientBackground(self)
 
     local windowName = FCF_GetChatWindowInfo(self:GetID())
     if windowName == "LootFTW" then
-        local tex = Core.SetGradient(frame, "H", 0, 0, 0, 0, .7)
-        Core:SetOutside(tex)
+        local tex = Core.CreateGradientTexture(frame, "H", 0, 0, 0, 0, .7)
+        Core.AnchorOutside(tex)
 
-        local line = Core.SetGradient(frame, "H", DB.r, DB.g, DB.b, 0, .5, nil, Config.PixelMultiplexer + 1)
+        local line = Core.CreateGradientTexture(frame, "H", DB.r, DB.g, DB.b, 0, .5, nil, Config.PixelMultiplexer + 1)
         line:SetPoint("BOTTOMLEFT", frame, "TOPLEFT")
         line:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT")
     else
-        local tex = Core.SetGradient(frame, "H", 0, 0, 0, .7, 0)
-        Core:SetOutside(tex)
+        local tex = Core.CreateGradientTexture(frame, "H", 0, 0, 0, .7, 0)
+        Core.AnchorOutside(tex)
 
-        local line = Core.SetGradient(frame, "H", DB.r, DB.g, DB.b, .5, 0, nil, Config.PixelMultiplexer + 1)
+        local line = Core.CreateGradientTexture(frame, "H", DB.r, DB.g, DB.b, .5, 0, nil, Config.PixelMultiplexer + 1)
         line:SetPoint("BOTTOMLEFT", frame, "TOPLEFT")
         line:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT")
     end
@@ -154,7 +154,7 @@ function module:SkinChatFrame()
 	editBox.__owner = self
 	UpdateEditBoxAnchor(editBox)
 	Core.RemoveBlizzTextures(editBox, 2)
-	local bg = Core.SetBD(editBox)
+	local bg = Core.CreateShadowedBackdrop(editBox)
 	bg.__bgTex:SetAlpha(0)
 	UpdateEditboxFont(editBox)
 	tinsert(chatEditboxes, editBox)
@@ -163,7 +163,7 @@ function module:SkinChatFrame()
 	lang:GetRegions():SetAlpha(0)
 	lang:SetPoint("TOPLEFT", editBox, "TOPRIGHT", 5, 0)
 	lang:SetPoint("BOTTOMRIGHT", editBox, "BOTTOMRIGHT", 29, 0)
-	Core.SetBD(lang)
+	Core.CreateShadowedBackdrop(lang)
 
 	local tab = _G[name.."Tab"]
 	tab:SetAlpha(1)

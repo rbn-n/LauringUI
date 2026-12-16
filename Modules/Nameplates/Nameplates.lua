@@ -273,7 +273,7 @@ function Nameplates:UpdateThreatColor(_, unit)
 end
 
 local function CreateThreatColor(frame)
-	local threatIndicator = Core.CreateSD(frame.backdrop, nil, true)
+	local threatIndicator = Core.CreatePixelShadow(frame.backdrop, nil, true)
 	threatIndicator:Hide()
 	frame.backdrop.__shadow = nil
 
@@ -323,8 +323,8 @@ local function AddTargetIndicator(frame)
 	targetIndicator:SetFrameLevel(0)
 	targetIndicator:Hide()
 
-	targetIndicator.Glow = Core.CreateSD(targetIndicator, 8, true)
-	Core:SetOutside(targetIndicator.Glow, frame.backdrop, 8, 8)
+	targetIndicator.Glow = Core.CreatePixelShadow(targetIndicator, 8, true)
+	Core.AnchorOutside(targetIndicator.Glow, frame.backdrop, 8, 8)
 	targetIndicator.Glow:SetBackdropBorderColor(1, 1, 1)
 	targetIndicator.Glow:SetFrameLevel(0)
 
@@ -511,7 +511,7 @@ local function AddQuestIcon(frame)
 	qicon:SetSize(30, 30)
 	qicon:SetAtlas(DB.QuestTexture)
 	qicon:Hide()
-	local count = Core.CreateFS(frame, 20, "", nil, "LEFT", 0, 0)
+	local count = Core.CreateFontString(frame, 20, "", nil, "LEFT", 0, 0)
 	count:SetPoint("LEFT", qicon, "RIGHT", -4, 0)
 	count:SetTextColor(.6, .8, 1)
 
@@ -617,7 +617,7 @@ local function ShowUnitTargeted(frame)
 	tex:SetPoint("LEFT", frame, "RIGHT", 5, 0)
 	tex:SetAtlas("target")
 	tex:Hide()
-	local count = Core.CreateFS(frame, 22)
+	local count = Core.CreateFontString(frame, 22)
 	count:SetPoint("LEFT", tex, "RIGHT", 1, 0)
 	count:SetTextColor(1, .8, 0)
 
@@ -631,7 +631,7 @@ local function CreateFrameText(frame)
 	textFrame:SetFrameLevel(frame.Health:GetFrameLevel() + 2)
 
     local nameFontSize = Config.DB["Nameplates"].NameTextSize
-	local name = Core.CreateFS(textFrame, nameFontSize, "", false, "LEFT", 3, 0)
+	local name = Core.CreateFontString(textFrame, nameFontSize, "", false, "LEFT", 3, 0)
     frame.nameText = name
 	name:SetJustifyH("LEFT")
     name:ClearAllPoints()
@@ -640,7 +640,7 @@ local function CreateFrameText(frame)
     frame:Tag(name, "[nplevel][abbrevname]")
 
     local healthFontSize = Config.DB["Nameplates"].HealthTextSize
-    local healthText = Core.CreateFS(textFrame, healthFontSize, "", false, "RIGHT", -3, 0)
+    local healthText = Core.CreateFontString(textFrame, healthFontSize, "", false, "RIGHT", -3, 0)
     healthText:SetPoint("RIGHT", frame, 0, 5)
     frame:Tag(healthText, "[VariousHP(currentpercent)]")
 	frame.healthValue = healthText
@@ -662,7 +662,7 @@ function Nameplates:Create()
 	local health = CreateFrame("StatusBar", nil, self)
 	health:SetAllPoints()
 	health:SetStatusBarTexture(DB.StatusBarTexture2)
-	self.backdrop = Core.SetBD(health)
+	self.backdrop = Core.CreateShadowedBackdrop(health)
 	self.backdrop.__shadow = nil
 	Core:SmoothBar(health)
 
@@ -670,7 +670,7 @@ function Nameplates:Create()
 	self.Health.UpdateColor = Nameplates.UpdateColor
 	self.Health.PostUpdate = UF.UpdatePredictionVisibility
 
-	local tarName = Core.CreateFS(self, Config.DB["Nameplates"]["NameTextSize"]+4)
+	local tarName = Core.CreateFontString(self, Config.DB["Nameplates"]["NameTextSize"]+4)
 	tarName:ClearAllPoints()
 	tarName:SetPoint("TOP", self, "BOTTOM", 0, -10)
 	tarName:Hide()
@@ -684,7 +684,7 @@ function Nameplates:Create()
 	UF:CreateAuras(self)
 	CreateThreatColor(self)
 
-	local title = Core.CreateFS(self, Config.DB["Nameplates"]["NameTextSize"]-1)
+	local title = Core.CreateFontString(self, Config.DB["Nameplates"]["NameTextSize"]-1)
 	title:ClearAllPoints()
 	title:SetPoint("TOP", self.nameText, "BOTTOM", 0, -3)
 	title:Hide()
@@ -771,29 +771,29 @@ local function UpdateSize(frame)
 	local nameOnlyTextSize, nameOnlyTitleSize = Config.DB["Nameplates"]["NameOnlyTextSize"], Config.DB["Nameplates"]["NameOnlyTitleSize"]
 
 	if frame.plateType == "NameOnly" then
-		Core.SetFontSize(frame.nameText, nameOnlyTextSize)
+		Core.SetFont(frame.nameText, nameOnlyTextSize)
 		frame:Tag(frame.nameText, "[nprare][nplevel][color][name]")
 		frame.__tagIndex = 6
-		Core.SetFontSize(frame.npcTitle, nameOnlyTitleSize)
+		Core.SetFont(frame.npcTitle, nameOnlyTitleSize)
 		frame.npcTitle:UpdateTag()
 	else
-		Core.SetFontSize(frame.nameText, nameTextSize)
+		Core.SetFont(frame.nameText, nameTextSize)
 		frame:Tag(frame.nameText, nameTags[nameType])
 		frame.__tagIndex = nameType
 
 		SetPlateSize(frame, plateWidth, plateHeight)
-		Core.SetFontSize(frame.tarName, nameTextSize+4)
+		Core.SetFont(frame.tarName, nameTextSize+4)
 		frame.Castbar.Icon:SetSize(iconSize, iconSize)
 		frame.Castbar.glowFrame:SetSize(iconSize+8, iconSize+8)
 		frame.Castbar:SetHeight(plateCBHeight)
-		Core.SetFontSize(frame.Castbar.Time, CBTextSize)
+		Core.SetFont(frame.Castbar.Time, CBTextSize)
 		frame.Castbar.Time:SetPoint("TOPRIGHT", frame.Castbar, "RIGHT", 0, plateCBOffset)
-		Core.SetFontSize(frame.Castbar.Text, CBTextSize)
+		Core.SetFont(frame.Castbar.Text, CBTextSize)
 		frame.Castbar.Text:SetPoint("TOPLEFT", frame.Castbar, "LEFT", 0, plateCBOffset)
 		frame.Castbar.Shield:SetPoint("TOP", frame.Castbar, "CENTER", 0, plateCBOffset)
 		frame.Castbar.Shield:SetSize(CBTextSize + 4, CBTextSize + 4)
-		Core.SetFontSize(frame.Castbar.spellTarget, CBTextSize+3)
-		Core.SetFontSize(frame.healthValue, healthTextSize)
+		Core.SetFont(frame.Castbar.spellTarget, CBTextSize+3)
+		Core.SetFont(frame.healthValue, healthTextSize)
 		frame.healthValue:SetPoint("RIGHT", frame, 0, healthTextOffset)
 		frame:Tag(frame.healthValue, "[VariousHP("..UF.VariousTagIndex[Config.DB["Nameplates"]["HealthType"]]..")]")
 		frame.healthValue:UpdateTag()

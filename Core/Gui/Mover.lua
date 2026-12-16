@@ -62,9 +62,9 @@ function Core:Mover(text, value, anchor, width, height)
 	local mover = CreateFrame("Frame", nil, UIParent)
 	mover:SetWidth(width or self:GetWidth())
 	mover:SetHeight(height or self:GetHeight())
-	mover.bg = Core:CreateBackdropFrame(mover)
+	mover.bg = Core.CreateMoverBackdrop(mover)
 	mover:Hide()
-	mover.text = Core.CreateFS(mover, DB.Font[2], text)
+	mover.text = Core.CreateFontString(mover, DB.Font[2], text)
 	mover.text:SetWordWrap(true)
 
 	if not Config.DB[key][value] then
@@ -176,7 +176,7 @@ function M:Mover_OnEnter()
 end
 
 function M:Mover_OnLeave()
-	Core.SetBorderColor(self.bg)
+	Core.ResetBorderColor(self.bg)
 	self.text:SetTextColor(1, 1, 1)
 end
 
@@ -236,8 +236,8 @@ local function CreateConsole()
 	MoverFrame = CreateFrame("Frame", nil, UIParent)
 	MoverFrame:SetPoint("TOP", 0, -150)
 	MoverFrame:SetSize(212, 80)
-	Core:StyleFrame(MoverFrame)
-	Core.CreateFS(MoverFrame, 15, L["Mover Console"], "system", "TOP", 0, -8)
+	Core.ApplyPanelStyle(MoverFrame)
+	Core.CreateFontString(MoverFrame, 15, L["Mover Console"], "system", "TOP", 0, -8)
 	local buttons, text = {}, {LOCK, L["Grids"], RESET}
 	for i = 1, 3 do
 		buttons[i] = Core.CreateButton(MoverFrame, 100, 22, text[i])
@@ -265,18 +265,18 @@ local function CreateConsole()
 	header:SetPoint("TOP")
 	Core.CreateMF(header, MoverFrame)
 
-	local helpInfo = Core.CreateHelpInfoButton(header, "|nCTRL +"..DB.RightButton..L["Reset anchor"].."|nSHIFT +"..DB.RightButton..L["Hide panel"])
+	local helpInfo = Core.CreateHelpButton(header, "|nCTRL +"..DB.RightButton..L["Reset anchor"].."|nSHIFT +"..DB.RightButton..L["Hide panel"])
 	helpInfo:SetPoint("TOPRIGHT", 2, 5)
 
 	local frame = CreateFrame("Frame", nil, MoverFrame)
 	frame:SetSize(212, 73)
 	frame:SetPoint("TOP", MoverFrame, "BOTTOM", 0, -3)
-	Core:StyleFrame(frame)
-	MoverFrame.__trimText = Core.CreateFS(frame, 12, NONE, "system", "BOTTOM", 0, 5)
+	Core.ApplyPanelStyle(frame)
+	MoverFrame.__trimText = Core.CreateFontString(frame, 12, NONE, "system", "BOTTOM", 0, 5)
 
 	local xBox = Core.CreateEditBox(frame, 60, 22)
 	xBox:SetPoint("TOPRIGHT", frame, "TOP", -12, -5)
-	Core.CreateFS(xBox, 14, "X", "system", "LEFT", -20, 0)
+	Core.CreateFontString(xBox, 14, "X", "system", "LEFT", -20, 0)
 	xBox:SetJustifyH("CENTER")
 	xBox.__current = 0
 	xBox:HookScript("OnEnterPressed", function(self)
@@ -292,7 +292,7 @@ local function CreateConsole()
 
 	local yBox = Core.CreateEditBox(frame, 60, 22)
 	yBox:SetPoint("TOPRIGHT", frame, "TOP", -12, -29)
-	Core.CreateFS(yBox, 14, "Y", "system", "LEFT", -20, 0)
+	Core.CreateFontString(yBox, 14, "Y", "system", "LEFT", -20, 0)
 	yBox:SetJustifyH("CENTER")
 	yBox.__current = 0
 	yBox:HookScript("OnEnterPressed", function(self)
@@ -326,7 +326,7 @@ local function CreateConsole()
 	for i = 1, 4 do
 		arrows[i] = CreateFrame("Button", nil, frame)
 		arrows[i]:SetSize(20, 20)
-		Core.PixelIcon(arrows[i], "Interface\\OPTIONSFRAME\\VoiceChat-Play", true)
+		Core.CreateIcon(arrows[i], "Interface\\OPTIONSFRAME\\VoiceChat-Play", true)
 		local arrowData = arrowIndex[i]
 		arrows[i].__index = i
 		arrows[i].__offset = arrowData.offset

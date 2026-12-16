@@ -49,16 +49,16 @@ function INFO:GuildPanel_CreateButton(parent, index)
 	button.HL:SetAllPoints()
 	button.HL:SetColorTexture(DB.r, DB.g, DB.b, .2)
 
-	button.level = Core.CreateFS(button, 13, "Level", false)
+	button.level = Core.CreateFontString(button, 13, "Level", false)
 	button.level:SetPoint("TOP", button, "TOPLEFT", 16, -4)
 	button.class = button:CreateTexture(nil, "ARTWORK")
 	button.class:SetPoint("LEFT", 35, 0)
 	button.class:SetSize(16, 16)
 	button.class:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
-	button.name = Core.CreateFS(button, 13, "Name", false, "LEFT", 65, 0)
+	button.name = Core.CreateFontString(button, 13, "Name", false, "LEFT", 65, 0)
 	button.name:SetPoint("RIGHT", button, "LEFT", 185, 0)
 	button.name:SetJustifyH("LEFT")
-	button.zone = Core.CreateFS(button, 13, "Zone", false, "RIGHT", -2, 0)
+	button.zone = Core.CreateFontString(button, 13, "Zone", false, "RIGHT", -2, 0)
 	button.zone:SetPoint("LEFT", button, "RIGHT", -120, 0)
 	button.zone:SetJustifyH("RIGHT")
 
@@ -75,7 +75,7 @@ function INFO:GuildPanel_UpdateButton(button)
 	local levelcolor = Core.HexRGB(GetQuestDifficultyColor(level))
 	button.level:SetText(levelcolor..level)
 
-	Core.ClassIconTexCoord(button.class, class)
+	Core.SetClassIcon(button.class, class)
 
 	local namecolor = Core.HexRGB(Core.ClassColor(class))
 	button.name:SetText(namecolor..name..status)
@@ -174,16 +174,16 @@ function INFO:GuildPanel_Init()
 	updateInfoFrameAnchor(infoFrame)
 	infoFrame:SetClampedToScreen(true)
 	infoFrame:SetFrameStrata("TOOLTIP")
-	local bg = Core.SetBD(infoFrame)
+	local bg = Core.CreateShadowedBackdrop(infoFrame)
 	bg:SetBackdropColor(0, 0, 0, .7)
 
 	infoFrame:SetScript("OnLeave", function(self)
 		self:SetScript("OnUpdate", isPanelCanHide)
 	end)
 
-	gName = Core.CreateFS(infoFrame, 16, "Guild", true, "TOPLEFT", 15, -10)
-	gOnline = Core.CreateFS(infoFrame, 13, "Online", false, "TOPLEFT", 15, -35)
-	gRank = Core.CreateFS(infoFrame, 13, "Rank", false, "TOPLEFT", 15, -51)
+	gName = Core.CreateFontString(infoFrame, 16, "Guild", true, "TOPLEFT", 15, -10)
+	gOnline = Core.CreateFontString(infoFrame, 13, "Online", false, "TOPLEFT", 15, -35)
+	gRank = Core.CreateFontString(infoFrame, 13, "Rank", false, "TOPLEFT", 15, -51)
 
 	local bu = {}
 	local width = {30, 35, 126, 126}
@@ -202,18 +202,18 @@ function INFO:GuildPanel_Init()
 		bu[i].index = i
 		bu[i]:SetScript("OnClick", sortHeaderOnClick)
 	end
-	Core.CreateFS(bu[1], 13, LEVEL_ABBR)
-	Core.CreateFS(bu[2], 13, CLASS_ABBR)
-	Core.CreateFS(bu[3], 13, NAME, false, "LEFT", 5, 0)
-	Core.CreateFS(bu[4], 13, ZONE, false, "RIGHT", -5, 0)
+	Core.CreateFontString(bu[1], 13, LEVEL_ABBR)
+	Core.CreateFontString(bu[2], 13, CLASS_ABBR)
+	Core.CreateFontString(bu[3], 13, NAME, false, "LEFT", 5, 0)
+	Core.CreateFontString(bu[4], 13, ZONE, false, "RIGHT", -5, 0)
 
-	Core.CreateFS(infoFrame, 13, DB.LineString, false, "BOTTOMRIGHT", -12, 58)
+	Core.CreateFontString(infoFrame, 13, DB.LineString, false, "BOTTOMRIGHT", -12, 58)
 	local whspInfo = DB.InfoColor..DB.RightButton..L["Whisper"]
-	Core.CreateFS(infoFrame, 13, whspInfo, false, "BOTTOMRIGHT", -15, 42)
+	Core.CreateFontString(infoFrame, 13, whspInfo, false, "BOTTOMRIGHT", -15, 42)
 	local invtInfo = DB.InfoColor.."ALT +"..DB.LeftButton..L["Invite"]
-	Core.CreateFS(infoFrame, 13, invtInfo, false, "BOTTOMRIGHT", -15, 26)
+	Core.CreateFontString(infoFrame, 13, invtInfo, false, "BOTTOMRIGHT", -15, 26)
 	local copyInfo = DB.InfoColor.."SHIFT +"..DB.LeftButton..L["Copy Name"]
-	Core.CreateFS(infoFrame, 13, copyInfo, false, "BOTTOMRIGHT", -15, 10)
+	Core.CreateFontString(infoFrame, 13, copyInfo, false, "BOTTOMRIGHT", -15, 10)
 
 	local scrollFrame = CreateFrame("ScrollFrame", "LauringUIGuildInfobarScrollFrame", infoFrame, "HybridScrollFrameTemplate")
 	scrollFrame:SetSize(305, 320)

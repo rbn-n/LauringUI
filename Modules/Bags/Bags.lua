@@ -114,7 +114,7 @@ function module:CreateInfoFrame()
 	search.isGlobal = true
 	search:SetPoint("LEFT", 0, 5)
 	search:DisableDrawLayer("BACKGROUND")
-	local bg = Core.CreateBDFrame(search, 0, true)
+	local bg = Core.CreateBackdropFrame(search, 0, true)
 	bg:SetPoint("TOPLEFT", -5, -5)
 	bg:SetPoint("BOTTOMRIGHT", 5, 5)
 	search.textFilters = BagSmartFilter
@@ -153,8 +153,8 @@ function module:CreateCollapseArrow()
 	tex:SetAllPoints()
 	Core.SetupArrow(tex, "right")
 	bu.__texture = tex
-	bu:SetScript("OnEnter", Core.Texture_OnEnter)
-	bu:SetScript("OnLeave", Core.Texture_OnLeave)
+	bu:SetScript("OnEnter", Core.OnButtonTextureEnter)
+	bu:SetScript("OnLeave", Core.OnButtonTextureLeave)
 
 	local tag = self:SpawnPlugin("TagDisplay", "[money]", self)
 	tag:SetFont(unpack(DB.Font))
@@ -180,7 +180,7 @@ function module:CreateBagBar(settings)
 	local bagBar = self:SpawnPlugin("BagBar", settings.Bags)
 	bagBar:SetPoint("TOPRIGHT", self, "BOTTOMRIGHT", 0, -5)
 	--Core.SetBD(bagBar)
-	Core:StyleFrame(bagBar)
+	Core.ApplyPanelStyle(bagBar)
 	bagBar.highlightFunction = highlightFunction
 	bagBar.isGlobal = true
 	bagBar:Hide()
@@ -219,13 +219,13 @@ end
 
 local function ToggleBackpacks(self)
 	local parent = self.__owner
-	Core:TogglePanel(parent.BagBar)
+	Core.TogglePanel(parent.BagBar)
 	if parent.BagBar:IsShown() then
 		self.bg:SetBackdropBorderColor(1, .8, 0)
 		PlaySound(SOUNDKIT.IG_BACKPACK_OPEN)
 		if parent.keyring and parent.keyring:IsShown() then parent.keyToggle:Click() end
 	else
-		Core.SetBorderColor(self.bg)
+		Core.ResetBorderColor(self.bg)
 		PlaySound(SOUNDKIT.IG_BACKPACK_CLOSE)
 	end
 end
@@ -250,7 +250,7 @@ function module:CreateKeyToggle()
 			PlaySound(SOUNDKIT.KEY_RING_OPEN)
 			if self.BagBar and self.BagBar:IsShown() then self.bagToggle:Click() end
 		else
-			Core.SetBorderColor(bu.bg)
+			Core.ResetBorderColor(bu.bg)
 			PlaySound(SOUNDKIT.KEY_RING_CLOSE)
 		end
 	end)
@@ -329,8 +329,8 @@ function module:CreateFreeSlots()
 	slot:SetSize(self.iconSize, self.iconSize)
 	slot:SetHighlightTexture(DB.BackgroundTexture)
 	slot:GetHighlightTexture():SetVertexColor(1, 1, 1, .25)
-	Core:SetInside(slot:GetHighlightTexture())
-	Core.CreateBD(slot, .3)
+	Core.AnchorInside(slot:GetHighlightTexture())
+	Core.ApplyBackdrop(slot, .3)
 	slot:SetBackdropColor(.3, .3, .3, .3)
 	slot:SetScript("OnMouseUp", module.FreeSlotOnDrop)
 	slot:SetScript("OnReceiveDrag", module.FreeSlotOnDrop)
@@ -338,7 +338,7 @@ function module:CreateFreeSlots()
 	slot.__owner = self
 
 	local tag = self:SpawnPlugin("TagDisplay", "[space]", slot)
-	Core.SetFontSize(tag, Config.DB["Bags"]["FontSize"] + 2)
+	Core.SetFont(tag, Config.DB["Bags"]["FontSize"] + 2)
 	tag:SetTextColor(.6, .8, 1)
 	tag:SetPoint("CENTER", 1, 0)
 	tag.__owner = self
@@ -383,9 +383,9 @@ function module:CreateSplitButton()
 	local splitFrame = CreateFrame("Frame", nil, self)
 	splitFrame:SetSize(100, 50)
 	splitFrame:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -5)
-	Core.CreateFS(splitFrame, 14, L["SplitCount"], "system", "TOP", 1, -5)
+	Core.CreateFontString(splitFrame, 14, L["SplitCount"], "system", "TOP", 1, -5)
 	--Core.SetBD(splitFrame)
-	Core:StyleFrame(splitFrame)
+	Core.ApplyPanelStyle(splitFrame)
 	splitFrame:Hide()
 	local editbox = Core.CreateEditBox(splitFrame, 90, 20)
 	editbox:SetPoint("BOTTOMLEFT", 5, 5)
@@ -396,7 +396,7 @@ function module:CreateSplitButton()
 	bu.Icon:SetPoint("TOPLEFT", -1, 3)
 	bu.Icon:SetPoint("BOTTOMRIGHT", 1, -3)
 	bu.__turnOff = function()
-		Core.SetBorderColor(bu.bg)
+		Core.ResetBorderColor(bu.bg)
 		bu.text = nil
 		splitFrame:Hide()
 		splitEnable = nil
@@ -510,7 +510,7 @@ function module:CreateFavouriteButton()
 	bu.Icon:SetPoint("TOPLEFT", -5, 0)
 	bu.Icon:SetPoint("BOTTOMRIGHT", 5, -5)
 	bu.__turnOff = function()
-		Core.SetBorderColor(bu.bg)
+		Core.ResetBorderColor(bu.bg)
 		bu.text = nil
 		favouriteEnable = nil
 	end
@@ -567,7 +567,7 @@ function module:CreateJunkButton()
 	bu.Icon:SetPoint("TOPLEFT", Config.PixelMultiplexer, -3)
 	bu.Icon:SetPoint("BOTTOMRIGHT", -Config.PixelMultiplexer, -3)
 	bu.__turnOff = function()
-		Core.SetBorderColor(bu.bg)
+		Core.ResetBorderColor(bu.bg)
 		bu.text = nil
 		customJunkEnable = nil
 	end
@@ -820,16 +820,16 @@ function module:OnLogin()
 		self:SetPushedTexture(0)
 		self:SetHighlightTexture(DB.BackgroundTexture)
 		self:GetHighlightTexture():SetVertexColor(1, 1, 1, .25)
-		Core:SetInside(self:GetHighlightTexture())
+		Core.AnchorInside(self:GetHighlightTexture())
 		self:SetSize(iconSize, iconSize)
 
-		Core:SetInside(self.Icon)
+		Core.AnchorInside(self.Icon)
 		self.Icon:SetTexCoord(unpack(DB.TexCoord))
 		self.Count:SetPoint("BOTTOMRIGHT", -1, 2)
-		Core.SetFontSize(self.Count, Config.DB["Bags"]["FontSize"])
-		Core:SetInside(self.Cooldown)
+		Core.SetFont(self.Count, Config.DB["Bags"]["FontSize"])
+		Core.AnchorInside(self.Cooldown)
 
-		Core.CreateBD(self, .3)
+		Core.ApplyBackdrop(self, .3)
 		self:SetBackdropColor(.3, .3, .3, .3)
 
 		local parentFrame = CreateFrame("Button", nil, self)
@@ -845,8 +845,8 @@ function module:OnLogin()
 		self.Favourite:SetSize(30, 30)
 		self.Favourite:SetPoint("TOPLEFT", -12, 9)
 
-		self.Quest = Core.CreateFS(self, 30, "!", "system", "LEFT", 3, 0)
-		self.iLvl = Core.CreateFS(self, Config.DB["Bags"]["FontSize"], "", false, "BOTTOMLEFT", 1, 2)
+		self.Quest = Core.CreateFontString(self, 30, "!", "system", "LEFT", 3, 0)
+		self.iLvl = Core.CreateFontString(self, Config.DB["Bags"]["FontSize"], "", false, "BOTTOMLEFT", 1, 2)
 
 		if showNewItem then
 			self.glowFrame = Core.CreateGlowFrame(self, iconSize)
@@ -1021,7 +1021,7 @@ function module:OnLogin()
 		self.Settings = settings
 		self:SetFrameStrata("HIGH")
 		self:SetClampedToScreen(true)
-		Core:StyleFrame(self)
+		Core.ApplyPanelStyle(self)
 		if settings.Bags then
 			Core.CreateMF(self, nil, true)
 		end
@@ -1056,7 +1056,7 @@ function module:OnLogin()
 			label = ITEM_BIND_ON_EQUIP
 		end
 		if label then
-			self.label = Core.CreateFS(self, 14, label, true, "TOPLEFT", 5, -8)
+			self.label = Core.CreateFontString(self, 14, label, true, "TOPLEFT", 5, -8)
 			return
 		end
 
@@ -1100,8 +1100,8 @@ function module:OnLogin()
 		if button.glowFrame then
 			button.glowFrame:SetSize(iconSize+8, iconSize+8)
 		end
-		Core.SetFontSize(button.Count, Config.DB["Bags"]["FontSize"])
-		Core.SetFontSize(button.iLvl, Config.DB["Bags"]["FontSize"])
+		Core.SetFont(button.Count, Config.DB["Bags"]["FontSize"])
+		Core.SetFont(button.iLvl, Config.DB["Bags"]["FontSize"])
 	end
 
 	function module:UpdateBagSize()
@@ -1110,7 +1110,7 @@ function module:OnLogin()
 			container:ApplyToButtons(updateBagSize)
 			if container.freeSlot then
 				container.freeSlot:SetSize(iconSize, iconSize)
-				Core.SetFontSize(container.freeSlot.tag, Config.DB["Bags"]["FontSize"]+2)
+				Core.SetFont(container.freeSlot.tag, Config.DB["Bags"]["FontSize"]+2)
 			end
 			if container.BagBar then
 				for _, bagButton in pairs(container.BagBar.buttons) do
@@ -1128,11 +1128,11 @@ function module:OnLogin()
 		self:SetPushedTexture(0)
 		self:SetHighlightTexture(DB.BackgroundTexture)
 		self:GetHighlightTexture():SetVertexColor(1, 1, 1, .25)
-		Core:SetInside(self:GetHighlightTexture())
+		Core.AnchorInside(self:GetHighlightTexture())
 
 		self:SetSize(iconSize, iconSize)
-		Core.CreateBD(self, .25)
-		Core:SetInside(self.Icon)
+		Core.ApplyBackdrop(self, .25)
+		Core.AnchorInside(self.Icon)
 		self.Icon:SetTexCoord(unpack(DB.TexCoord))
 	end
 

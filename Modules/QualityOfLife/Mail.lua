@@ -41,7 +41,7 @@ function QoL:MailItem_AddDelete()
 	local bu = CreateFrame("Button", nil, self)
 	bu:SetPoint("BOTTOMRIGHT", self:GetParent(), "BOTTOMRIGHT", -10, 5)
 	bu:SetSize(16, 16)
-	Core.PixelIcon(bu, 136813, true)
+	Core.CreateIcon(bu, 136813, true)
 	bu:SetScript("OnClick", QoL.MailBox_DelectClick)
 	Core.AddTooltip(bu, "ANCHOR_RIGHT", DELETE, "system")
 end

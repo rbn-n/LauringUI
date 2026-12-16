@@ -429,7 +429,7 @@ function UF:SetupRaid()
         local direc = Config.DB["UFs"]["RaidDirection"]
         local parent = _G[header:GetName() .. "UnitButton1"]
         if parent and not parent.teamIndex then
-            local teamIndex = Core.CreateFS(parent, 14, header.index)
+            local teamIndex = Core.CreateFontString(parent, 14, header.index)
             teamIndex:SetTextColor(.6, .8, 1)
             teamIndex.__owner = parent
             UpdateTeamIndex(teamIndex, showIndex, direc)

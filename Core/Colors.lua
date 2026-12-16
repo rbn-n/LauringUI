@@ -108,12 +108,12 @@ end
 
 		local swatch = CreateFrame("Button", nil, self, "BackdropTemplate")
 		swatch:SetSize(18, 18)
-		Core.CreateBD(swatch, 1)
+		Core.ApplyBackdrop(swatch, 1)
 		if name then
-			swatch.text = Core.CreateFS(swatch, 14, name, false, "LEFT", 26, 0)
+			swatch.text = Core.CreateFontString(swatch, 14, name, false, "LEFT", 26, 0)
 		end
 		local tex = swatch:CreateTexture()
-        Core:SetInside(tex)
+        Core.AnchorInside(tex)
 		tex:SetTexture(DB.BackgroundTexture)
 		tex:SetVertexColor(color.r, color.g, color.b)
 		tex.GetColor = GetSwatchTexColor

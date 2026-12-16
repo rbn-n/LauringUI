@@ -167,7 +167,7 @@ local function SetupBlizzardDebuffs(parent)
 		local name, texture = GetSpellName(spellID), GetSpellTexture(spellID)
 		local bar = CreateFrame("Frame", nil, barParent, "BackdropTemplate")
 		bar:SetSize(220, 30)
-		Core.CreateBD(bar, .25)
+		Core.ApplyBackdrop(bar, .25)
 		barList[spellID] = bar
 
 		local icon, close = G:CreateBarWidgets(bar, texture)
@@ -183,7 +183,7 @@ local function SetupBlizzardDebuffs(parent)
 			G:SortBars(barList)
 		end)
 
-		local spellName = Core.CreateFS(bar, 14, name, false, "LEFT", 30, 0)
+		local spellName = Core.CreateFontString(bar, 14, name, false, "LEFT", 30, 0)
 		spellName:SetWidth(180)
 		spellName:SetJustifyH("LEFT")
 		if isNew then spellName:SetTextColor(0, 1, 0) end
@@ -210,7 +210,7 @@ local function SetupBlizzardDebuffs(parent)
 	local frame = CreateFrame("Frame", nil, panel, "BackdropTemplate")
 	frame:SetSize(280, 540)
 	frame:SetPoint("TOPLEFT", 10, -50)
-	Core.CreateBD(frame, .25)
+	Core.ApplyBackdrop(frame, .25)
 
 	local scroll = G:CreateScroll(frame, 240, 485)
 	scroll.box = Core.CreateEditBox(frame, 160, 25)
@@ -258,7 +258,7 @@ local function SetupCornerBuffs(parent)
 		local name, texture = GetSpellName(spellID), GetSpellTexture(spellID)
 		local bar = CreateFrame("Frame", nil, parent, "BackdropTemplate")
 		bar:SetSize(220, 30)
-		Core.CreateBD(bar, .25)
+		Core.ApplyBackdrop(bar, .25)
 		barList[spellID] = bar
 
 		local icon, close = G:CreateBarWidgets(bar, texture)
@@ -276,10 +276,10 @@ local function SetupCornerBuffs(parent)
 		end)
 
 		name = L[anchor] or name
-		local text = Core.CreateFS(bar, 14, name, false, "LEFT", 30, 0)
+		local text = Core.CreateFontString(bar, 14, name, false, "LEFT", 30, 0)
 		text:SetWidth(180)
 		text:SetJustifyH("LEFT")
-		if showAll then Core.CreateFS(bar, 14, "ALL", false, "RIGHT", -30, 0) end
+		if showAll then Core.CreateFontString(bar, 14, "ALL", false, "RIGHT", -30, 0) end
 
 		G:SortBars(barList)
 	end
@@ -307,7 +307,7 @@ local function SetupCornerBuffs(parent)
 	local frame = CreateFrame("Frame", nil, panel, "BackdropTemplate")
 	frame:SetSize(280, 540)
 	frame:SetPoint("TOPLEFT", 10, -50)
-	Core.CreateBD(frame, .25)
+	Core.ApplyBackdrop(frame, .25)
 
 	local scroll = G:CreateScroll(frame, 240, 485)
 	scroll.box = Core.CreateEditBox(frame, 50, 25)
@@ -327,7 +327,7 @@ local function SetupCornerBuffs(parent)
 		StaticPopup_Show("RESET_LAURINGUI_RaidBuffsWhite")
 	end)
 
-	scroll.dd = Core.CreateDropDown(frame, 60, 25, anchors)
+	scroll.dd = Core.CreateDropdown(frame, 60, 25, anchors)
 	scroll.dd:SetPoint("TOPLEFT", 10, -10)
 	scroll.dd.options[1]:Click()
 
@@ -477,7 +477,7 @@ local function SetupRaidDebuffs(parent)
 	local function createBar(index, texture)
 		local bar = CreateFrame("Frame", nil, scroll.child, "BackdropTemplate")
 		bar:SetSize(220, 30)
-		Core.CreateBD(bar, .25)
+		Core.ApplyBackdrop(bar, .25)
 		bar.index = index
 
 		local icon, close = G:CreateBarWidgets(bar, texture)
@@ -496,7 +496,7 @@ local function SetupRaidDebuffs(parent)
 			setupBars(bar.instName)
 		end)
 
-		local spellName = Core.CreateFS(bar, 14, "", false, "LEFT", 30, 0)
+		local spellName = Core.CreateFontString(bar, 14, "", false, "LEFT", 30, 0)
 		spellName:SetWidth(120)
 		spellName:SetJustifyH("LEFT")
 		bar.spellName = spellName

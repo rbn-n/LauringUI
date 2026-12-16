@@ -167,7 +167,7 @@ function QoL:ExperienceBar()
 	bar:SetPoint("TOPRIGHT", Minimap, "BOTTOMRIGHT", -5, -5)
 	bar:SetHeight(5)
 	bar:SetHitRectInsets(0, 0, 0, -10)
-	Core.CreateSB(bar)
+	Core.ApplyStatusBarStyle(bar)
 
 	local rest = CreateFrame("StatusBar", nil, bar)
 	rest:SetAllPoints()

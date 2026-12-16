@@ -207,7 +207,7 @@ function Loot:CreateRollBar(name)
 	button.icon = button:CreateTexture(nil, "OVERLAY")
 	button.icon:SetAllPoints()
 	button.icon:SetTexCoord(unpack(DB.TexCoord))
-	button.bg = Core.SetBD(button.icon)
+	button.bg = Core.CreateShadowedBackdrop(button.icon)
 
 	button.stack = button:CreateFontString(nil, "OVERLAY")
 	button.stack:SetPoint("BOTTOMRIGHT", -1, 2)
@@ -222,7 +222,7 @@ function Loot:CreateRollBar(name)
 	status:SetPoint("BOTTOMRIGHT", -Config.PixelMultiplexer, Config.PixelMultiplexer)
 	status:SetScript("OnUpdate", StatusUpdate)
 	status:SetFrameLevel(status:GetFrameLevel()-1)
-    Core.CreateSB(status, true)
+    Core.ApplyStatusBarStyle(status, true)
 	status:SetStatusBarColor(.8, .8, .8, .9)
 	status.parent = bar
 	bar.status = status

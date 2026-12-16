@@ -11,7 +11,7 @@ function module:CombatPulse()
 	if not Config.DB["Minimap"]["Enable"] then return end
 	if not Config.DB["Minimap"]["ShowCombatPulse"] then return end
 
-	local bg = Core.SetBD(Minimap)
+	local bg = Core.CreateShadowedBackdrop(Minimap)
 	bg:SetFrameStrata("BACKGROUND")
 
 	local anim = bg:CreateAnimationGroup()
@@ -119,7 +119,7 @@ function module:EasyVolume()
 
 	local frame = CreateFrame("Frame", nil, Minimap)
 	frame:SetAllPoints()
-	local text = Core.CreateFS(frame, 30)
+	local text = Core.CreateFontString(frame, 30)
 
 	local anim = frame:CreateAnimationGroup()
 	anim:SetScript("OnPlay", function() frame:SetAlpha(1) end)
@@ -259,13 +259,13 @@ function module:RecycleBin()
 	bin:SetSize(width, height)
 	bin:Hide()
 
-	local tex = Core.SetGradient(bin, "H", 0, 0, 0, 0, alpha, width, height)
+	local tex = Core.CreateGradientTexture(bin, "H", 0, 0, 0, 0, alpha, width, height)
 	tex:SetPoint("CENTER")
-	local topLine = Core.SetGradient(bin, "H", DB.r, DB.g, DB.b, 0, alpha, width, Config.PixelMultiplexer)
+	local topLine = Core.CreateGradientTexture(bin, "H", DB.r, DB.g, DB.b, 0, alpha, width, Config.PixelMultiplexer)
 	topLine:SetPoint("BOTTOM", bin, "TOP")
-	local bottomLine = Core.SetGradient(bin, "H", DB.r, DB.g, DB.b, 0, alpha, width, Config.PixelMultiplexer)
+	local bottomLine = Core.CreateGradientTexture(bin, "H", DB.r, DB.g, DB.b, 0, alpha, width, Config.PixelMultiplexer)
 	bottomLine:SetPoint("TOP", bin, "BOTTOM")
-	local rightLine = Core.SetGradient(bin, "V", DB.r, DB.g, DB.b, alpha, alpha, Config.PixelMultiplexer, height + Config.PixelMultiplexer * 2)
+	local rightLine = Core.CreateGradientTexture(bin, "V", DB.r, DB.g, DB.b, alpha, alpha, Config.PixelMultiplexer, height + Config.PixelMultiplexer * 2)
 	rightLine:SetPoint("LEFT", bin, "RIGHT")
 
 	local function hideBinButton()
@@ -322,7 +322,7 @@ function module:RecycleBin()
 			end
 		end
 		child:SetSize(34, 34)
-		Core.CreateSD(child, 3)
+		Core.CreatePixelShadow(child, 3)
 
 		child:SetParent(bin)
 		if child:HasScript("OnDragStop") then child:SetScript("OnDragStop", nil) end

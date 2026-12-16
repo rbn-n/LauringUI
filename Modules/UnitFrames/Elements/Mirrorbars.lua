@@ -14,8 +14,8 @@ local function ReskinTimerBar(bar)
 	bar.Text:ClearAllPoints()
 	bar.Text:SetAllPoints(bar)
 
-	Core:CreateBorder(bar, 1)
-	Core:CreateShadow(bar, 5)
+	Core.CreateBorder(bar, 1)
+	Core.CreateShadow(bar, 5)
 
 	-- Blizzard replaces the fill atlas whenever a timer starts or reuses a slot.
 	ApplyTimerTexture(bar)

@@ -17,7 +17,7 @@ function G:CreateProfileIcon(bar, index, texture, title, description)
 	local button = CreateFrame("Button", nil, bar)
 	button:SetSize(32, 32)
 	button:SetPoint("RIGHT", -5 - (index-1)*37, 0)
-	Core.PixelIcon(button, texture, true)
+	Core.CreateIcon(button, texture, true)
 	button.title = title
 	Core.AddTooltip(button, "ANCHOR_RIGHT", description, "info")
 
@@ -97,7 +97,7 @@ function G:Note_OnEnter()
 end
 
 function G:CreateProfileBar(parent, index)
-	local bar = Core.CreateBDFrame(parent, .25)
+	local bar = Core.CreateBackdropFrame(parent, .25)
 	bar:ClearAllPoints()
 	bar:SetPoint("TOPLEFT", 10, -10 - 45*(index-1))
 	bar:SetSize(570, 40)
@@ -107,10 +107,10 @@ function G:CreateProfileBar(parent, index)
 	icon:SetSize(32, 32)
 	icon:SetPoint("LEFT", 5, 0)
 	if index == 1 then
-		Core.PixelIcon(icon, nil, true) -- character
+		Core.CreateIcon(icon, nil, true) -- character
 		SetPortraitTexture(icon.Icon, "player")
 	else
-		Core.PixelIcon(icon, 235423, true) -- share
+		Core.CreateIcon(icon, 235423, true) -- share
 		icon.Icon:SetTexCoord(.6, .9, .1, .4)
 		icon.index = index
 		G:FindProfleUser(icon)
@@ -150,7 +150,7 @@ function G:CreateProfileBar(parent, index)
 	bar.download = download
 
 	local upload = G:CreateProfileIcon(bar, 4, "Atlas:bags-icon-addslots", L["UploadProfile"], L["UploadProfileTip"])
-	Core:SetInside(upload.Icon, nil, 6, 6)
+	Core.AnchorInside(upload.Icon, nil, 6, 6)
 	upload:SetScript("OnClick", G.Upload_OnClick)
 	bar.upload = upload
 
@@ -177,7 +177,7 @@ function G:UpdateCurrentProfile()
 			UpdateButtonStatus(bar.apply, true)
 			UpdateButtonStatus(bar.reset, false)
 			bar:SetBackdropColor(0, 0, 0, .25)
-			Core.SetBorderColor(bar.apply.bg)
+			Core.ResetBorderColor(bar.apply.bg)
 		end
 	end
 end
@@ -254,8 +254,8 @@ function G:CreateProfileGUI(parent)
 		G:ExportGUIData()
 	end)
 
-	Core.CreateFS(parent, 14, L["Profile Management"], "system", "TOPLEFT", 10, -10)
-	local description = Core.CreateFS(parent, 14, L["Profile Description"], nil, "TOPLEFT", 10, -35)
+	Core.CreateFontString(parent, 14, L["Profile Management"], "system", "TOPLEFT", 10, -10)
+	local description = Core.CreateFontString(parent, 14, L["Profile Description"], nil, "TOPLEFT", 10, -35)
 	description:SetPoint("TOPRIGHT", -10, -30)
 	description:SetWordWrap(true)
 	description:SetJustifyH("LEFT")
@@ -270,7 +270,7 @@ function G:CreateProfileGUI(parent)
 	G.CurrentProfile = LauringUIAccountDB["ProfileIndex"][DB.MyFullName]
 
 	local numBars = 3
-	local panel = Core.CreateBDFrame(parent, .25)
+	local panel = Core.CreateBackdropFrame(parent, .25)
 	panel:ClearAllPoints()
 	panel:SetPoint("BOTTOMLEFT", delete, "TOPLEFT", 0, 10)
 	panel:SetWidth(parent:GetWidth() - 20)
@@ -708,13 +708,13 @@ function G:CreateDataFrame()
 	dataFrame:SetFrameStrata("DIALOG")
 	Core.CreateMF(dataFrame)
 	--Core.SetBD(dataFrame)
-	Core:StyleFrame(dataFrame)
-	dataFrame.Header = Core.CreateFS(dataFrame, 16, L["Export Header"], true, "TOP", 0, -5)
+	Core.ApplyPanelStyle(dataFrame)
+	dataFrame.Header = Core.CreateFontString(dataFrame, 16, L["Export Header"], true, "TOP", 0, -5)
 
 	local scrollArea = CreateFrame("ScrollFrame", nil, dataFrame, "UIPanelScrollFrameTemplate")
 	scrollArea:SetPoint("TOPLEFT", 10, -30)
 	scrollArea:SetPoint("BOTTOMRIGHT", -28, 40)
-	Core.CreateBDFrame(scrollArea, .25)
+	Core.CreateBackdropFrame(scrollArea, .25)
 	Core.ReskinScroll(scrollArea.ScrollBar)
 
 	local editBox = CreateFrame("EditBox", nil, dataFrame)

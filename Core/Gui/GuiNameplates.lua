@@ -32,7 +32,7 @@ local function SetupNameplateFilter(parent)
         local name, texture = GetSpellName(spellID), GetSpellTexture(spellID)
         local bar = CreateFrame("Frame", nil, parent, "BackdropTemplate")
         bar:SetSize(220, 30)
-        Core.CreateBD(bar, .3)
+        Core.ApplyBackdrop(bar, .3)
         frameData[index].barList[spellID] = bar
 
         local icon, close = G:CreateBarWidgets(bar, texture)
@@ -56,7 +56,7 @@ local function SetupNameplateFilter(parent)
             G:SortBars(frameData[index].barList)
         end)
 
-        local spellName = Core.CreateFS(bar, 14, name, false, "LEFT", 30, 0)
+        local spellName = Core.CreateFontString(bar, 14, name, false, "LEFT", 30, 0)
         spellName:SetWidth(180)
         spellName:SetJustifyH("LEFT")
         if index == 2 then spellName:SetTextColor(1, 0, 0) end
@@ -97,11 +97,11 @@ local function SetupNameplateFilter(parent)
 	}
 
 	for index, value in ipairs(frameData) do
-		Core.CreateFS(panel, 14, value.text, "system", "TOPLEFT", 20, value.offset)
+		Core.CreateFontString(panel, 14, value.text, "system", "TOPLEFT", 20, value.offset)
 		local frame = CreateFrame("Frame", nil, panel, "BackdropTemplate")
 		frame:SetSize(280, 250)
 		frame:SetPoint("TOPLEFT", 10, value.offset - 25)
-		Core.CreateBD(frame, .3)
+		Core.ApplyBackdrop(frame, .3)
 
 		local scroll = G:CreateScroll(frame, 240, 200)
 		scroll.box = Core.CreateEditBox(frame, 160, 25)
@@ -146,7 +146,7 @@ local function NameplateColorDots(parent)
 
 		local bar = CreateFrame("Frame", nil, barParent, "BackdropTemplate")
 		bar:SetSize(220, 30)
-		Core.CreateBD(bar, .25)
+		Core.ApplyBackdrop(bar, .25)
 		barTable[spellID] = bar
 
 		local icon, close = G:CreateBarWidgets(bar, texture)
@@ -158,7 +158,7 @@ local function NameplateColorDots(parent)
 			G:SortBars(barTable)
 		end)
 
-		local name = Core.CreateFS(bar, 14, spellName, false, "LEFT", 30, 0)
+		local name = Core.CreateFontString(bar, 14, spellName, false, "LEFT", 30, 0)
 		name:SetWidth(120)
 		name:SetJustifyH("LEFT")
 		if isNew then name:SetTextColor(0, 1, 0) end
@@ -231,7 +231,7 @@ local function NameplateUnitFilter(parent)
 
 		local bar = CreateFrame("Frame", nil, barParent, "BackdropTemplate")
 		bar:SetSize(220, 30)
-		Core.CreateBD(bar, .25)
+		Core.ApplyBackdrop(bar, .25)
 		barTable[text] = bar
 
 		local icon, close = G:CreateBarWidgets(bar, npcID and 136243 or 132288)
@@ -249,7 +249,7 @@ local function NameplateUnitFilter(parent)
 			G:SortBars(barTable)
 		end)
 
-		local name = Core.CreateFS(bar, 14, text, false, "LEFT", 30, 0)
+		local name = Core.CreateFontString(bar, 14, text, false, "LEFT", 30, 0)
 		name:SetWidth(190)
 		name:SetJustifyH("LEFT")
 		if isNew then name:SetTextColor(0, 1, 0) end
@@ -379,7 +379,7 @@ local function PlateCastbarGlow(parent)
 
 		local bar = CreateFrame("Frame", nil, barParent, "BackdropTemplate")
 		bar:SetSize(220, 30)
-		Core.CreateBD(bar, .25)
+		Core.ApplyBackdrop(bar, .25)
 		barTable[spellID] = bar
 
 		local icon, close = G:CreateBarWidgets(bar, texture)
@@ -395,7 +395,7 @@ local function PlateCastbarGlow(parent)
 			G:SortBars(barTable)
 		end)
 
-		local name = Core.CreateFS(bar, 14, spellName, false, "LEFT", 30, 0)
+		local name = Core.CreateFontString(bar, 14, spellName, false, "LEFT", 30, 0)
 		name:SetWidth(120)
 		name:SetJustifyH("LEFT")
 

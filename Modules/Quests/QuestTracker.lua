@@ -9,7 +9,7 @@ local function styleQuestText(text)
 	local _, size = ObjectiveTrackerLineFont:GetFont()
 	local face, currentSize, flags = text:GetFont()
 	if face ~= DB.Font[1] or currentSize ~= size or flags ~= DB.Font[3] then
-		Core.SetFontSize(text, size)
+		Core.SetFont(text, size)
 	end
 end
 
@@ -100,7 +100,7 @@ local function initialize()
 
 	local quests = QuestObjectiveTracker
 	quests.lineSpacing = 5
-	Core.SetFontSize(quests.Header.Text, 16)
+	Core.SetFont(quests.Header.Text, 16)
 	local separator = quests.Header.Background
 	separator:SetTexture("Interface\\LFGFrame\\UI-LFG-SEPARATOR")
 	separator:SetTexCoord(0, .66, 0, .31)

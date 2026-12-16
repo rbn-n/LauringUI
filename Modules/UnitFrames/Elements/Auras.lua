@@ -69,8 +69,8 @@ local function StyleButton(element, button, options)
 	button.Icon:SetDesaturated(options.foreignDebuff and element.desaturate or false)
 
 	local font = element.fontSize or width * .6
-	Core.SetFontSize(button.Count, font)
-	if button.Time then Core.SetFontSize(button.Time, font) end
+	Core.SetFont(button.Count, font)
+	if button.Time then Core.SetFont(button.Time, font) end
 
 	button:ClearDispelTypeTextures()
 	button.dispel:Hide()

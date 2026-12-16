@@ -35,7 +35,7 @@ local function StyleButton(element, button, options)
 	else
 		button.Count:SetPoint("BOTTOMRIGHT", 6, -3)
 	end
-	Core.SetFontSize(button.Count, element.corner and 10 or 12)
+	Core.SetFont(button.Count, element.corner and 10 or 12)
 	if button.Cooldown then
 		button.Cooldown:SetReverse(true)
 		button.Cooldown:SetHideCountdownNumbers(true)
@@ -43,7 +43,7 @@ local function StyleButton(element, button, options)
 	if button.Time then
 		button.Time:ClearAllPoints()
 		button.Time:SetPoint("CENTER", 1, 0)
-		Core.SetFontSize(button.Time, 12)
+		Core.SetFont(button.Time, 12)
 	end
 	if options.flash then
 		local glow = button:CreateTexture(nil, "OVERLAY")

@@ -38,7 +38,7 @@ end
 function INFO:RegisterInfobar(name, point)
 	local info = CreateFrame("Frame", nil, UIParent)
 	info:SetHitRectInsets(0, 0, -10, -10)
-	info.text = Core.CreateFS(info, 12)
+	info.text = Core.CreateFontString(info, 12)
 	info.text:ClearAllPoints()
 	-- if C.Infobar.CustomAnchor then
 	-- 	info.text:SetPoint(unpack(point))
@@ -53,7 +53,7 @@ end
 
 function INFO:UpdateInfobarSize()
 	for _, info in pairs(INFO.modules) do
-		Core.SetFontSize(info.text, Config.DB["Infobar"]["FontSize"])
+		Core.SetFont(info.text, Config.DB["Infobar"]["FontSize"])
 	end
 end
 
@@ -99,11 +99,11 @@ function INFO:BackgroundLines()
 		frame:SetFrameStrata("BACKGROUND")
 		Core.Mover(frame, L[v[5]], v[5], {v[1], parent, v[1], 0, v[2]})
 
-        local tex = Core.SetGradient(frame, "H", 0, 0, 0, v[3], v[4], width, height)
+        local tex = Core.CreateGradientTexture(frame, "H", 0, 0, 0, v[3], v[4], width, height)
         tex:SetPoint("CENTER")
-        local bottomLine = Core.SetGradient(frame, "H", cr, cg, cb, v[3], v[4], width, Config.PixelMultiplexer + 1)
+        local bottomLine = Core.CreateGradientTexture(frame, "H", cr, cg, cb, v[3], v[4], width, Config.PixelMultiplexer + 1)
         bottomLine:SetPoint("TOP", frame, "BOTTOM")
-        local topLine = Core.SetGradient(frame, "H", cr, cg, cb, v[3], v[4], width, Config.PixelMultiplexer + 1)
+        local topLine = Core.CreateGradientTexture(frame, "H", cr, cg, cb, v[3], v[4], width, Config.PixelMultiplexer + 1)
         topLine:SetPoint("BOTTOM", frame, "TOP")
 	end
 end
@@ -212,21 +212,21 @@ function INFO:StyleActionBar()
     local half = math.floor(w / 2)
     local otherHalf = w - half
 
-    local leftTex = Core.SetGradient(panel, "H", 0, 0, 0, 0, edgeAlpha, half, h)
+    local leftTex = Core.CreateGradientTexture(panel, "H", 0, 0, 0, 0, edgeAlpha, half, h)
     leftTex:SetPoint("LEFT", panel, "LEFT", 0, 0)
 
-    local rightTex = Core.SetGradient(panel, "H", 0, 0, 0, edgeAlpha, 0, otherHalf, h)
+    local rightTex = Core.CreateGradientTexture(panel, "H", 0, 0, 0, edgeAlpha, 0, otherHalf, h)
     rightTex:SetPoint("RIGHT", panel, "RIGHT", 0, 0)
-    local topLeft = Core.SetGradient(panel, "H", cr, cg, cb, 0, edgeAlpha, half, lineH)
+    local topLeft = Core.CreateGradientTexture(panel, "H", cr, cg, cb, 0, edgeAlpha, half, lineH)
     topLeft:SetPoint("BOTTOMLEFT", panel, "TOPLEFT", 0, 0)
 
-    local topRight = Core.SetGradient(panel, "H", cr, cg, cb, edgeAlpha, 0, otherHalf, lineH)
+    local topRight = Core.CreateGradientTexture(panel, "H", cr, cg, cb, edgeAlpha, 0, otherHalf, lineH)
     topRight:SetPoint("BOTTOMRIGHT", panel, "TOPRIGHT", 0, 0)
 
-    local bottomLeft = Core.SetGradient(panel, "H", cr, cg, cb, 0, edgeAlpha, half, lineH)
+    local bottomLeft = Core.CreateGradientTexture(panel, "H", cr, cg, cb, 0, edgeAlpha, half, lineH)
     bottomLeft:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", 0, 0)
 
-    local bottomRight = Core.SetGradient(panel, "H", cr, cg, cb, edgeAlpha, 0, otherHalf, lineH)
+    local bottomRight = Core.CreateGradientTexture(panel, "H", cr, cg, cb, edgeAlpha, 0, otherHalf, lineH)
     bottomRight:SetPoint("TOPRIGHT", panel, "BOTTOMRIGHT", 0, 0)
 
     panel:HookScript("OnSizeChanged", function(_, width, height)

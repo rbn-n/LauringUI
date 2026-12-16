@@ -126,15 +126,15 @@ function INFO:FriendsPanel_Init()
 	UpdateInfoFrameAnchor(infoFrame)
 	infoFrame:SetClampedToScreen(true)
 	infoFrame:SetFrameStrata("DIALOG")
-	local bg = Core.SetBD(infoFrame)
+	local bg = Core.CreateShadowedBackdrop(infoFrame)
 	bg:SetBackdropColor(0, 0, 0, .7)
 
 	infoFrame:SetScript("OnLeave", function()
 		C_Timer.After(.1, delayLeave)
 	end)
 
-	Core.CreateFS(infoFrame, 16, "|cff0099ff"..FRIENDS_LIST, nil, "TOPLEFT", 15, -10)
-	infoFrame.friendCountText = Core.CreateFS(infoFrame, 14, "-/-", nil, "TOPRIGHT", -15, -12)
+	Core.CreateFontString(infoFrame, 16, "|cff0099ff"..FRIENDS_LIST, nil, "TOPLEFT", 15, -10)
+	infoFrame.friendCountText = Core.CreateFontString(infoFrame, 14, "-/-", nil, "TOPRIGHT", -15, -12)
 	infoFrame.friendCountText:SetTextColor(0, .6, 1)
 
 	local scrollFrame = CreateFrame("ScrollFrame", "LauringUIFriendsInfobarScrollFrame", infoFrame, "HybridScrollFrameTemplate")
@@ -165,11 +165,11 @@ function INFO:FriendsPanel_Init()
 	scrollBar:SetMinMaxValues(0, numButtons * buttonHeight)
 	scrollBar:SetValue(0)
 
-	Core.CreateFS(infoFrame, 13, DB.LineString, false, "BOTTOMRIGHT", -12, 42)
+	Core.CreateFontString(infoFrame, 13, DB.LineString, false, "BOTTOMRIGHT", -12, 42)
 	local whspInfo = DB.InfoColor..DB.RightButton..L["Whisper"]
-	Core.CreateFS(infoFrame, 13, whspInfo, false, "BOTTOMRIGHT", -15, 26)
+	Core.CreateFontString(infoFrame, 13, whspInfo, false, "BOTTOMRIGHT", -15, 26)
 	local invtInfo = DB.InfoColor.."ALT +"..DB.LeftButton..L["Invite"]
-	Core.CreateFS(infoFrame, 13, invtInfo, false, "BOTTOMRIGHT", -15, 10)
+	Core.CreateFontString(infoFrame, 13, invtInfo, false, "BOTTOMRIGHT", -15, 10)
 end
 
 local function buttonOnClick(self, btn)
@@ -279,12 +279,12 @@ function INFO:FriendsPanel_CreateButton(parent, index)
 	button.status:SetPoint("LEFT", button, 5, 0)
 	button.status:SetSize(16, 16)
 
-	button.name = Core.CreateFS(button, 13, "Tag (name)", false, "LEFT", 25, 0)
+	button.name = Core.CreateFontString(button, 13, "Tag (name)", false, "LEFT", 25, 0)
 	button.name:SetPoint("RIGHT", button, "LEFT", 230, 0)
 	button.name:SetJustifyH("LEFT")
 	button.name:SetTextColor(.5, .7, 1)
 
-	button.zone = Core.CreateFS(button, 13, "Zone", false, "RIGHT", -28, 0)
+	button.zone = Core.CreateFontString(button, 13, "Zone", false, "RIGHT", -28, 0)
 	button.zone:SetPoint("LEFT", button, "RIGHT", -130, 0)
 	button.zone:SetJustifyH("RIGHT")
 

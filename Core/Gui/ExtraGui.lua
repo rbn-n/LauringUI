@@ -7,7 +7,7 @@ local extraGUIs = {}
 function G:ToggleExtraGUI(guiName)
 	for name, frame in pairs(extraGUIs) do
 		if name == guiName then
-			Core:TogglePanel(frame)
+			Core.TogglePanel(frame)
 		else
 			frame:Hide()
 		end
@@ -34,17 +34,17 @@ function G:CreateExtraGUI(parent, name, title, bgFrame)
 	local frame = CreateFrame("Frame", name, parent)
 	frame:SetSize(300, 600)
 	frame:SetPoint("TOPLEFT", parent:GetParent(), "TOPRIGHT", 3, 0)
-    Core:StyleFrame(frame)
+    Core.ApplyPanelStyle(frame)
 
 	if title then
-		Core.CreateFS(frame, 14, title, "system", "TOPLEFT", 20, -25)
+		Core.CreateFontString(frame, 14, title, "system", "TOPLEFT", 20, -25)
 	end
 
 	if bgFrame then
 		frame.bg = CreateFrame("Frame", nil, frame, "BackdropTemplate")
 		frame.bg:SetSize(280, 540)
 		frame.bg:SetPoint("TOPLEFT", 10, -50)
-		Core.CreateBD(frame.bg, .25)
+		Core.ApplyBackdrop(frame.bg, .25)
 	end
 
 	if not parent.extraGUIHook then
@@ -57,8 +57,8 @@ function G:CreateExtraGUI(parent, name, title, bgFrame)
 end
 
 function G:CreateOptionTitle(parent, title, offset)
-	Core.CreateFS(parent, 14, title, "system", "TOP", 0, offset)
-	local line = Core.SetGradient(parent, "H", 1, 1, 1, .25, .25, 200, Config.PixelMultiplexer)
+	Core.CreateFontString(parent, 14, title, "system", "TOP", 0, offset)
+	local line = Core.CreateGradientTexture(parent, "H", 1, 1, 1, .25, .25, 200, Config.PixelMultiplexer)
 	line:SetPoint("TOPLEFT", 30, offset-20)
 end
 
@@ -134,7 +134,7 @@ function G:CreateOptionCheck(parent, offset, text, key, value, callback, tooltip
 	box.__key = key
 	box.__value = value
 	box.__callback = callback
-	Core.CreateFS(box, 14, text, nil, "LEFT", 30, 0)
+	Core.CreateFontString(box, 14, text, nil, "LEFT", 30, 0)
 	box:SetScript("OnClick", ToggleOptionCheck)
 	if tooltip then
 		Core.AddTooltip(box, "ANCHOR_RIGHT", tooltip, "info", true)

@@ -40,7 +40,7 @@ local function CreateCodeBox(width, index, text)
 	box:SetMaxLetters(3)
 	box:SetTextInsets(0, 0, 0, 0)
 	box:SetPoint("TOPLEFT", content.ColorSwatchOriginal, "BOTTOMLEFT", 10, -index*24 + 20)
-	Core.CreateFS(box, 14, text, "system", "LEFT", -15, 0)
+	Core.CreateFontString(box, 14, text, "system", "LEFT", -15, 0)
 
 	box:HookScript("OnEnterPressed", UpdateColorRGB)
 

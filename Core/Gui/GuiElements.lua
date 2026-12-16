@@ -7,7 +7,7 @@ local function Menu_OnEnter(self)
 	end
 
 	local function Menu_OnLeave(self)
-		Core.SetBorderColor(self.bg)
+		Core.ResetBorderColor(self.bg)
 	end
 
     local function Menu_OnMouseUp(self)
@@ -31,7 +31,7 @@ end
 
 local function Button_OnLeave(self)
     self.__bg:SetBackdropColor(0, 0, 0, 0)
-    Core.SetBorderColor(self.__bg)
+    Core.ResetBorderColor(self.__bg)
 end
 
 local function LabelOnEnter(self)
@@ -43,7 +43,7 @@ local function LabelOnEnter(self)
 end
 
 local function CreateLabel(parent, text, tip)
-	local label = Core.CreateFS(parent, 14, text, "system", "CENTER", 0, 25)
+	local label = Core.CreateFontString(parent, 14, text, "system", "CENTER", 0, 25)
 	if not tip then return end
 	local frame = CreateFrame("Frame", nil, parent)
 	frame:SetAllPoints(label)
@@ -108,7 +108,7 @@ function Core:ReskinButton(noHighlight, override)
         end
     end
 
-    self.__bg = Core.CreateBDFrame(self, 0, true)
+    self.__bg = Core.CreateBackdropFrame(self, 0, true)
     self.__bg:SetFrameLevel(self:GetFrameLevel())
     self.__bg:SetAllPoints()
 
@@ -123,8 +123,8 @@ function Core:CreateEditBox(width, height)
     editBox:SetSize(width, height)
     editBox:SetAutoFocus(false)
     editBox:SetTextInsets(5, 5, 0, 0)
-    Core.SetFontSize(editBox, DB.Font[2]+2)
-    editBox.bg = Core.CreateBDFrame(editBox, 0, true)
+    Core.SetFont(editBox, DB.Font[2]+2)
+    editBox.bg = Core.CreateBackdropFrame(editBox, 0, true)
     editBox.bg:SetAllPoints()
     editBox:SetScript("OnEscapePressed", EditBoxClearFocus)
     editBox:SetScript("OnEnterPressed", EditBoxClearFocus)
@@ -146,10 +146,10 @@ function Core:CreateButton(width, height, text, fontSize)
     local button = CreateFrame("Button", nil, self, "BackdropTemplate")
     button:SetSize(width, height)
     if type(text) == "boolean" then
-        Core.PixelIcon(button, fontSize, true)
+        Core.CreateIcon(button, fontSize, true)
     else
         Core.ReskinButton(button)
-        button.text = Core.CreateFS(button, fontSize or 14, text, true)
+        button.text = Core.CreateFontString(button, fontSize or 14, text, true)
     end
 
     return button
@@ -159,13 +159,13 @@ function Core:ReskinCheckBox(forceSaturation)
     self:SetNormalTexture(0)
     self:SetPushedTexture(0)
 
-    local bg = Core.CreateBDFrame(self, 0, true)
-    Core:SetInside(bg, self, 4, 4)
+    local bg = Core.CreateBackdropFrame(self, 0, true)
+    Core.AnchorInside(bg, self, 4, 4)
     self.bg = bg
 
     self:SetHighlightTexture(DB.BackgroundTexture)
     local hl = self:GetHighlightTexture()
-    Core:SetInside(hl, bg)
+    Core.AnchorInside(hl, bg)
     hl:SetVertexColor(DB.r, DB.g, DB.b, .25)
 
     local ch = self:GetCheckedTexture()
@@ -192,11 +192,11 @@ function Core:ReskinRadio()
     self:SetCheckedTexture(DB.bdTex)
 
     local ch = self:GetCheckedTexture()
-    Core:SetInside(ch, self, 4, 4)
+    Core.AnchorInside(ch, self, 4, 4)
     ch:SetVertexColor(DB.r, DB.g, DB.b, .6)
 
-    local bg = Core.CreateBDFrame(self, 0, true)
-    Core:SetInside(bg, self, 3, 3)
+    local bg = Core.CreateBackdropFrame(self, 0, true)
+    Core.AnchorInside(bg, self, 3, 3)
     self.bg = bg
 
     self:HookScript("OnEnter", Menu_OnEnter)
@@ -209,11 +209,11 @@ function Core:ReskinColorSwatch()
     local swatchBg = frameName and _G[frameName.."SwatchBg"]
     if swatchBg then
         swatchBg:SetColorTexture(0, 0, 0)
-        Core:SetInside(swatchBg, nil, 2, 2)
+        Core.AnchorInside(swatchBg, nil, 2, 2)
     end
 
     self:SetNormalTexture(DB.BackgroundTexture)
-    Core:SetInside(self:GetNormalTexture(), self, 3, 3)
+    Core.AnchorInside(self:GetNormalTexture(), self, 3, 3)
 end
 
 local arrowDegree = {
@@ -243,15 +243,15 @@ function Core:ReskinArrow(direction)
     Core.SetupArrow(tex, direction)
     self.__texture = tex
 
-    self:HookScript("OnEnter", Core.Texture_OnEnter)
-    self:HookScript("OnLeave", Core.Texture_OnLeave)
+    self:HookScript("OnEnter", Core.OnButtonTextureEnter)
+    self:HookScript("OnLeave", Core.OnButtonTextureLeave)
 end
 
 -- Handle slider
 function Core:ReskinSlider(vertical)
     Core.RemoveBlizzTextures(self)
 
-    local bg = Core.CreateBDFrame(self, 0, true)
+    local bg = Core.CreateBackdropFrame(self, 0, true)
     bg:SetPoint("TOPLEFT", 14, -2)
     bg:SetPoint("BOTTOMRIGHT", -15, 3)
 
@@ -335,8 +335,8 @@ local function ReskinStepper(stepper, direction)
     Core.SetupArrow(tex, direction)
     stepper.__texture = tex
 
-    stepper:HookScript("OnEnter", Core.Texture_OnEnter)
-    stepper:HookScript("OnLeave", Core.Texture_OnLeave)
+    stepper:HookScript("OnEnter", Core.OnButtonTextureEnter)
+    stepper:HookScript("OnLeave", Core.OnButtonTextureLeave)
 end
 
 function Core:ReskinStepperSlider(minimal)
@@ -350,7 +350,7 @@ function Core:ReskinStepperSlider(minimal)
     thumb:SetBlendMode("ADD")
     thumb:SetSize(20, 30)
 
-    local bg = Core.CreateBDFrame(self.Slider, 0, true)
+    local bg = Core.CreateBackdropFrame(self.Slider, 0, true)
     local offset = minimal and 10 or 13
     bg:SetPoint("TOPLEFT", 10, -offset)
     bg:SetPoint("BOTTOMRIGHT", -10, offset)
@@ -398,7 +398,7 @@ function Core:ReskinCollapse(isAtlas)
     self:SetPushedTexture(0)
     self:SetDisabledTexture("")
 
-    local bg = Core.CreateBDFrame(self, .25, true)
+    local bg = Core.CreateBackdropFrame(self, .25, true)
     bg:ClearAllPoints()
     bg:SetSize(13, 13)
     bg:SetPoint("LEFT", self:GetNormalTexture())
@@ -410,8 +410,8 @@ function Core:ReskinCollapse(isAtlas)
     self.__texture:SetTexture("Interface\\Buttons\\UI-PlusMinus-Buttons")
     self.__texture.DoCollapse = UpdateCollapseTexture
 
-    self:HookScript("OnEnter", Core.Texture_OnEnter)
-    self:HookScript("OnLeave", Core.Texture_OnLeave)
+    self:HookScript("OnEnter", Core.OnButtonTextureEnter)
+    self:HookScript("OnLeave", Core.OnButtonTextureLeave)
     if isAtlas then
         hooksecurefunc(self, "SetNormalAtlas", ResetCollapseTexture)
     else
@@ -442,8 +442,8 @@ function Core:ReskinMinMax()
             end
             button.__texture = tex
 
-            button:SetScript("OnEnter", Core.Texture_OnEnter)
-            button:SetScript("OnLeave", Core.Texture_OnLeave)
+            button:SetScript("OnEnter", Core.OnButtonTextureEnter)
+            button:SetScript("OnLeave", Core.OnButtonTextureLeave)
         end
     end
 end
@@ -532,13 +532,13 @@ end
 
 local function AddTextureToOption(parent, index)
 	local tex = parent[index]:CreateTexture()
-    Core:SetInside(tex, nil, 4, 4)
+    Core.AnchorInside(tex, nil, 4, 4)
 	tex:SetTexture(G.TextureList[index].texture)
 	tex:SetVertexColor(DB.r, DB.g, DB.b)
 end
 
 function G:CreateDropdown(parent, text, x, y, data, tip, width, height)
-	local dd = Core.CreateDropDown(parent, width or 90, height or 30, data)
+	local dd = Core.CreateDropdown(parent, width or 90, height or 30, data)
 	dd:SetPoint("TOPLEFT", x, y)
 	CreateLabel(dd, text, tip)
 
@@ -567,7 +567,7 @@ function G:CreateOption(tabName, guiPage)
 			cb.__value = value
 			cb.__name = name
 			cb.__callback = callback
-			cb.name = Core.CreateFS(cb, 14, name, false, "LEFT", 30, 0)
+			cb.name = Core.CreateFontString(cb, 14, name, false, "LEFT", 30, 0)
 			cb:SetChecked(CheckUIOption(key, value))
 			cb:SetScript("OnClick", OnCheckBoxClick)
 			if data and type(data) == "function" then
@@ -605,7 +605,7 @@ function G:CreateOption(tabName, guiPage)
 			eb:HookScript("OnEscapePressed", RestoreEditbox)
 			eb:HookScript("OnEnterPressed", AcceptEditbox)
 
-			Core.CreateFS(eb, 14, name, "system", "CENTER", 0, 25)
+			Core.CreateFontString(eb, 14, name, "system", "CENTER", 0, 25)
 			local tip = L["EditBox Tip"]
 			if tooltip then tip = tooltip.."|n"..tip end
 			Core.AddTooltip(eb, "ANCHOR_RIGHT", tip, "info", true)
@@ -640,7 +640,7 @@ function G:CreateOption(tabName, guiPage)
 				end
 			end
 
-			local dd = Core.CreateDropDown(parent, 200, 28, data)
+			local dd = Core.CreateDropdown(parent, 200, 28, data)
 			if horizon then
 				dd:SetPoint("TOPLEFT", 345, -offset + 45)
 			else
@@ -663,7 +663,7 @@ function G:CreateOption(tabName, guiPage)
 				end
 			end
 
-			Core.CreateFS(dd, 14, name, "system", "CENTER", 0, 25)
+			Core.CreateFontString(dd, 14, name, "system", "CENTER", 0, 25)
 			if tooltip then
 				Core.AddTooltip(dd, "ANCHOR_RIGHT", tooltip, "info", true)
 			end
@@ -682,7 +682,7 @@ function G:CreateOption(tabName, guiPage)
 		-- Blank, no optType
 		else
 			if not key then
-				local line = Core.SetGradient(parent, "H", 1, 1, 1, .25, .25, 560, Config.PixelMultiplexer)
+				local line = Core.CreateGradientTexture(parent, "H", 1, 1, 1, .25, .25, 560, Config.PixelMultiplexer)
 				line:SetPoint("TOPLEFT", 25, -offset - 12)
 			end
 			offset = offset + 35
@@ -750,8 +750,8 @@ local function reskinScrollArrow(self, direction, minimal)
     Core.SetupArrow(tex, direction)
     self.__texture = tex
 
-    self:HookScript("OnEnter", Core.Texture_OnEnter)
-    self:HookScript("OnLeave", Core.Texture_OnLeave)
+    self:HookScript("OnEnter", Core.OnButtonTextureEnter)
+    self:HookScript("OnLeave", Core.OnButtonTextureLeave)
 
     if self.Texture then
         if minimal then return end
@@ -771,7 +771,7 @@ function Core:ReskinScroll()
     local thumb = self:GetThumbTexture()
     if thumb then
         thumb:SetAlpha(0)
-        thumb.bg = Core.CreateBDFrame(thumb, .25)
+        thumb.bg = Core.CreateBackdropFrame(thumb, .25)
         thumb.bg:SetBackdropColor(DB.r, DB.g, DB.b, .25)
         thumb.bg:SetPoint("TOPLEFT", thumb, 4, -1)
         thumb.bg:SetPoint("BOTTOMRIGHT", thumb, -4, 1)
@@ -792,9 +792,9 @@ function G:CreateScroll(parent, width, height, text)
 	local scroll = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
 	scroll:SetSize(width, height)
 	scroll:SetPoint("BOTTOMLEFT", 10, 10)
-	Core.CreateBDFrame(scroll, .25)
+	Core.CreateBackdropFrame(scroll, .25)
 	if text then
-		Core.CreateFS(scroll, 15, text, false, "TOPLEFT", 5, 20)
+		Core.CreateFontString(scroll, 15, text, false, "TOPLEFT", 5, 20)
 	end
 	scroll.child = CreateFrame("Frame", nil, scroll)
 	scroll.child:SetSize(width, 1)
@@ -807,7 +807,7 @@ end
 function Core:ReskinMenuButton()
     Core.RemoveBlizzTextures(self)
     --self.bg = Core.SetBD(self)
-    Core:StyleFrame(self)
+    Core.ApplyPanelStyle(self)
     self:SetScript("OnEnter", Menu_OnEnter)
     self:SetScript("OnLeave", Menu_OnLeave)
     self:HookScript("OnMouseUp", Menu_OnMouseUp)
@@ -818,7 +818,7 @@ function G:CreateBarWidgets(parent, texture)
 	local icon = CreateFrame("Frame", nil, parent)
 	icon:SetSize(22, 22)
 	icon:SetPoint("LEFT", 5, 0)
-	Core.PixelIcon(icon, texture, true)
+	Core.CreateIcon(icon, texture, true)
 
 	local close = CreateFrame("Button", nil, parent)
 	close:SetSize(20, 20)

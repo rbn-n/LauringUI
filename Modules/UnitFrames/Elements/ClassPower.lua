@@ -13,7 +13,7 @@ local function CreateSegment(element, i)
 	segment:SetValue(0)
 	segment:SetStatusBarTexture(DB.StatusBarTexture2)
 	segment:SetFrameLevel(frame:GetFrameLevel() + 5)
-	Core.SetBD(segment, 0)
+	Core.CreateShadowedBackdrop(segment, 0)
 	if i == 1 then
 		segment:SetPoint("BOTTOMLEFT")
 	else
@@ -24,7 +24,7 @@ local function CreateSegment(element, i)
 	bg:SetAllPoints(segment)
 	bg:SetTexture(DB.StatusBarTexture2)
 	segment.bg = bg
-	if element.isRune then segment.timer = Core.CreateFS(segment, 13, "") end
+	if element.isRune then segment.timer = Core.CreateFontString(segment, 13, "") end
 	element[i] = segment
 	return segment
 end
@@ -131,7 +131,7 @@ function UF:CreateEclipseBar(frame)
 	bar:SetFrameLevel(frame:GetFrameLevel() + 5)
 	bar:SetStatusBarTexture(DB.StatusBarTexture2)
 	bar:SetStatusBarColor(.3, .52, .9)
-	Core:StyleFrame(bar)
+	Core.ApplyPanelStyle(bar)
 	Core:SmoothBar(bar)
 
 	local bg = bar:CreateTexture(nil, "BACKGROUND")
@@ -140,7 +140,7 @@ function UF:CreateEclipseBar(frame)
 	bg:SetVertexColor(.8, .82, .6)
 	bg.multiplier = .25
 
-	local text = Core.CreateFS(bar, 14)
+	local text = Core.CreateFontString(bar, 14)
 	text:SetPoint("CENTER", bar, "TOP")
 	bar.Text = text
 	frame.EclipseBar = bar
@@ -165,7 +165,7 @@ function UF:CreateClassPower(frame)
 
 	-- show bg while size changed
 	if not isDK then
-		bar.bg = Core.SetBD(bar)
+		bar.bg = Core.CreateShadowedBackdrop(bar)
 		bar.bg:SetFrameLevel(5)
 		bar.bg:SetBackdropBorderColor(1, .8, 0)
 		bar.bg:Hide()

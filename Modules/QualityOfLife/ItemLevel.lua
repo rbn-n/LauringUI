@@ -48,7 +48,7 @@ function QoL:CreateItemTexture(slot, relF, x, y)
 	local icon = slot:CreateTexture()
 	icon:SetPoint(relF, x, y)
 	icon:SetSize(14, 14)
-	icon.bg = Core.ReskinIcon(icon)
+	icon.bg = Core.ApplyItemIconStyle(icon)
 	icon.bg:SetFrameLevel(3)
 	icon.bg:Hide()
 
@@ -58,7 +58,7 @@ end
 function QoL:CreateColorBorder()
 	local frame = CreateFrame("Frame", nil, self)
 	frame:SetAllPoints()
-	self.colorBG = Core.CreateSD(frame, 2)
+	self.colorBG = Core.CreatePixelShadow(frame, 2)
 	self.colorBG:SetFrameLevel(5)
 end
 
@@ -67,12 +67,12 @@ function QoL:CreateItemString(frame, strType)
 
 	for index, slot in pairs(inspectSlots) do
         local slotFrame = _G[strType..slot.."Slot"]
-        slotFrame.iLvlText = Core.CreateFS(slotFrame, DB.Font[2] -2)
+        slotFrame.iLvlText = Core.CreateFontString(slotFrame, DB.Font[2] -2)
         slotFrame.iLvlText:ClearAllPoints()
         slotFrame.iLvlText:SetPoint("BOTTOMLEFT", slotFrame, 1, 1)
 
         local relF, x, _ = QoL:GetSlotAnchor(index)
-        slotFrame.enchantText = Core.CreateFS(slotFrame, DB.Font[2] -2)
+        slotFrame.enchantText = Core.CreateFontString(slotFrame, DB.Font[2] -2)
         slotFrame.enchantText:ClearAllPoints()
         slotFrame.enchantText:SetPoint("TOPRIGHT", slotFrame, 1, 1)
         slotFrame.enchantText:SetTextColor(0, 1, 0)
@@ -222,7 +222,7 @@ end
 
 function QoL:ItemLevel_UpdateMerchant(link)
 	if not self.iLvl then
-		self.iLvl = Core.CreateFS(self.ItemButton or _G[self:GetName().."ItemButton"], DB.Font[2]+1, "", false, "BOTTOMLEFT", 1, 1)
+		self.iLvl = Core.CreateFontString(self.ItemButton or _G[self:GetName().."ItemButton"], DB.Font[2]+1, "", false, "BOTTOMLEFT", 1, 1)
 	end
 	self.iLvl:SetText("")
 	self.itemLevelLink = link
@@ -303,7 +303,7 @@ end
 
 function QoL:ItemLevel_FlyoutUpdate(bag, slot, quality)
 	if not self.iLvl then
-		self.iLvl = Core.CreateFS(self, DB.Font[2]+1, "", false, "BOTTOMLEFT", 1, 1)
+		self.iLvl = Core.CreateFontString(self, DB.Font[2]+1, "", false, "BOTTOMLEFT", 1, 1)
 	end
 
 	if quality and quality <= 1 then return end
@@ -380,7 +380,7 @@ function QoL:ShowItemLevel()
 
 	EventUtil.ContinueOnAddOnLoaded("Blizzard_InspectUI", function()
 		if showLevels then
-			QoL.InspectILvl = Core.CreateFS(InspectPaperDollFrame, 15)
+			QoL.InspectILvl = Core.CreateFontString(InspectPaperDollFrame, 15)
 			QoL.InspectILvl:ClearAllPoints()
 			QoL.InspectILvl:SetPoint("TOP", InspectLevelText, "BOTTOM", 0, -4)
 		end

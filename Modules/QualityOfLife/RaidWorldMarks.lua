@@ -56,13 +56,13 @@ function QoL.RaidWorldMarks()
 	frame:SetPoint("RIGHT", -100, 0)
 	Core.CreateMF(frame, nil, true)
 	Core.RestoreMF(frame)
-    Core:StyleFrame(frame)
+    Core.ApplyPanelStyle(frame)
 	frame.buttons = {}
 
 	for i = 1, maxButtons do
 		local button = CreateFrame("Button", nil, frame, "SecureActionButtonTemplate")
 		button:SetSize(28, 28)
-		Core.PixelIcon(button, iconTexture[i], true)
+		Core.CreateIcon(button, iconTexture[i], true)
 		button.Icon:SetTexture(iconTexture[i])
 
 		if i ~= maxButtons then

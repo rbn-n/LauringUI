@@ -45,7 +45,7 @@ function module:ChatCopy_OnClick(btn)
 			frame:Hide()
 		end
 	elseif btn == "RightButton" then
-		Core:TogglePanel(menu)
+		Core.TogglePanel(menu)
 		Config.DB["Chat"]["ShowMenu"] = menu:IsShown()
 	end
 end
@@ -80,7 +80,7 @@ function module:ChatCopy_Create()
 	frame:Hide()
 	frame:SetFrameStrata("DIALOG")
 	Core.CreateMF(frame)
-    Core:StyleFrame(frame)
+    Core.ApplyPanelStyle(frame)
 	frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
 	frame.close:SetPoint("TOPRIGHT", frame)
 
@@ -121,7 +121,7 @@ function module:ChatCopy_Create()
 	copy:HookScript("OnEnter", function() copy:SetAlpha(1) end)
 	copy:HookScript("OnLeave", function() copy:SetAlpha(.5) end)
 
-	Core.ReskinClose(frame.close)
+	Core.ApplyCloseButtonStyle(frame.close)
 	Core.ReskinScroll(scrollArea.ScrollBar)
 end
 

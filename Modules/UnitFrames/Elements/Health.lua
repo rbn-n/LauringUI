@@ -42,8 +42,8 @@ function UF:CreateHealthBar(frame)
 
     Core:SmoothBar(health)
 
-    Core:CreateHealthBorder(health, 1)
-    Core:CreateShadow(health, 5)
+    Core.CreateHealthBorder(health, 1)
+    Core.CreateShadow(health, 5)
 
     if frame.mystyle == "Pet" and DB.MyClass == "HUNTER" then
         frame:RegisterEvent("UNIT_HAPPINESS", function(self)
@@ -110,7 +110,7 @@ end
 
 local function CreateNameText(frame, textFrame)
     local fontSize = Config.DB["UFs"][frame.mystyle.."FontSize"]
-    local name = Core.CreateFS(textFrame, fontSize)
+    local name = Core.CreateFontString(textFrame, fontSize)
     frame.nameText = name
 	name:SetJustifyH("LEFT")
 
@@ -148,7 +148,7 @@ end
 
 local function CreateHealthText(frame, textFrame)
     local fontSize = Config.DB["UFs"][frame.mystyle.."FontSize"]
-    local healthText = Core.CreateFS(textFrame, fontSize)
+    local healthText = Core.CreateFontString(textFrame, fontSize)
 
     if UF.IsPlayerOrTarget(frame) then
         healthText:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, 0)
@@ -165,7 +165,7 @@ local function CreateHealthText(frame, textFrame)
     frame.healthValue = healthText
 
     if UF.IsPlayerOrTarget(frame) then
-        local percentHPText = Core.CreateFS(textFrame, fontSize - 2)
+        local percentHPText = Core.CreateFontString(textFrame, fontSize - 2)
         frame.percentHealthValue = percentHPText
 
         percentHPText:SetPoint("RIGHT", frame.Health:GetStatusBarTexture())
