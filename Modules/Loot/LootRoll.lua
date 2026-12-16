@@ -468,8 +468,8 @@ StatusUpdate = function(status, elapsed)
 	end
 end
 
-function Loot:OnLogin()
-	if parentFrame or not Config.DB["Loot"]["Enable"] then return end
+function Loot:InitializeRolls()
+	if parentFrame then return end
 
 	parentFrame = CreateFrame("Frame", nil, UIParent)
 	parentFrame:SetSize(Config.DB["Loot"]["Width"], Config.DB["Loot"]["Height"])
