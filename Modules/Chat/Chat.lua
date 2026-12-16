@@ -169,6 +169,13 @@ function module:SkinChatFrame()
 	tab:SetAlpha(1)
 	tab.Text:SetFont(DB.Font[1], DB.Font[2]+2, DB.Font[3])
 	tab.Text:SetShadowColor(0, 0, 0, 0)
+	-- FCF_SetWindowName cached the old font's width for undocking. Blizzard
+	-- uses fixed widths for whisper tabs because their names can be secret.
+	if self.chatType ~= "WHISPER" and self.chatType ~= "BN_WHISPER" and not issecretvalue(tab:GetText()) then
+		PanelTemplates_TabResize(tab, tab.sizePadding or 0)
+		tab.textWidth = tab.Text:GetWidth()
+		if self.isTemporary and self.isDocked then FCF_DockUpdate() end
+	end
 	Core.RemoveBlizzTextures(tab, 7)
 	hooksecurefunc(tab, "SetAlpha", module.TabSetAlpha)
 
@@ -200,6 +207,7 @@ function module:ReskinChat()
 		local chatframe = _G["ChatFrame"..i]
 		module.SkinChatFrame(chatframe)
 	end
+	FCF_DockUpdate()
 
 	hooksecurefunc("FCF_OpenTemporaryWindow", function()
 		for _, chatFrameName in ipairs(CHAT_FRAMES) do
