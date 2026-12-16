@@ -62,12 +62,11 @@ StaticPopupDialogs["LAURINGUI_DOWNLOAD_PROFILE"] = {
 	button2 = NO,
 	OnAccept = function()
 		local profileIndex = LauringUIAccountDB["ProfileIndex"][DB.MyFullName]
-		if G.CurrentProfile == 1 then
-			LauringUICharacterDB[profileIndex-1] = LauringUIDB
-		elseif profileIndex == 1 then
-			LauringUIDB = LauringUICharacterDB[G.CurrentProfile-1]
+		local source = G.CurrentProfile == 1 and LauringUIDB or LauringUICharacterDB[G.CurrentProfile-1]
+		if profileIndex == 1 then
+			LauringUIDB = CopyTable(source)
 		else
-			LauringUICharacterDB[profileIndex-1] = LauringUICharacterDB[G.CurrentProfile-1]
+			LauringUICharacterDB[profileIndex-1] = CopyTable(source)
 		end
 		ReloadUI()
 	end,
@@ -80,9 +79,9 @@ StaticPopupDialogs["LAURINGUI_UPLOAD_PROFILE"] = {
 	button2 = NO,
 	OnAccept = function()
 		if G.CurrentProfile == 1 then
-			LauringUIDB = Config.DB
+			LauringUIDB = CopyTable(Config.DB)
 		else
-			LauringUICharacterDB[G.CurrentProfile-1] = Config.DB
+			LauringUICharacterDB[G.CurrentProfile-1] = CopyTable(Config.DB)
 		end
 	end,
 	whileDead = 1,

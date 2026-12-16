@@ -306,219 +306,393 @@ local accountStrValues = {
 	["IgnoredButtons"] = true,
 }
 
-function G:ExportGUIData()
-	local text = "LauringUISettings:"..DB.MyName..":"..DB.MyClass
-	for KEY, VALUE in pairs(Config.DB) do
-		if type(VALUE) == "table" then
-			for key, value in pairs(VALUE) do
-				if type(value) == "table" then
-					if value.r then
-						text = text..";"..KEY..":"..key
-						for k, v in pairs(value) do
-							text = text..":"..k..":"..v
-						end
-					elseif key == "ExplosiveCache" then
-						text = text..";"..KEY..":"..key..":EMPTYTABLE"
-					elseif KEY == "Mover" then
-						text = text..";"..KEY..":"..key
-						for _, v in ipairs(value) do
-							text = text..":"..tostring(v)
-						end
-					elseif key == "CustomItems" or key == "CustomNames" then
-						text = text..";"..KEY..":"..key
-						for k, v in pairs(value) do
-							text = text..":"..k..":"..v
-						end
-					elseif booleanTable[key] then
-						text = text..";"..KEY..":"..key
-						for k, v in pairs(value) do
-							text = text..":"..k..":"..tostring(v)
-						end
+-- Version 2 retains the Base64 record stream. Escape fields before joining them
+-- and check the payload byte count so even cuts between records are detectable.
+local maxLetters = 99999
+local escapes = {["%"] = "%25", [":"] = "%3A", [";"] = "%3B"}
+local unescapes = {["25"] = "%", ["3A"] = ":", ["3B"] = ";"}
+local function encodeField(value)
+	if type(value) == "number" then return string.format("%.17g", value) end
+	return (tostring(value):gsub("[%%:;]", escapes))
+end
+
+local function readProfile(text)
+	if not text or #text == 0 or #text > maxLetters then return end
+	if not text:find("^LauringUISettings:") then
+		text = text:gsub("[ \r\n\t]", "")
+		-- LibBase64 accepts misplaced padding and incomplete quartets.
+		if #text % 4 ~= 0 or not text:match("^[A-Za-z0-9+/]+=*$") then return end
+		if text:find("===") then return end
+		local decoded = Core:Decode(text)
+		if Core:Encode(decoded) ~= text then return end
+		text = decoded
+	end
+	if text:find("%z") then return end
+	local header, body = text:match("^([^;]+);(.+)$")
+	if not header then return end
+	local name, class, size = header:match("^LauringUISettings:2:([^:]+):([A-Z]+):(%d+)$")
+	if size then
+		if size ~= tostring(#body) then return end
+	else
+		name, class = header:match("^LauringUISettings:([^:]+):([A-Z]+)$")
+	end
+	if not name or name:find("[%c|]") or not DB.ClassColors[class] then return end
+	return body, name, class, size and 2 or 1
+end
+
+local function fieldsOf(record, version)
+	local fields = {}
+	for field in (record..":"):gmatch("([^:]*):") do
+		if version == 2 and field:find("%%") then
+			local decoded = field:gsub("%%(%x%x)", unescapes)
+			if encodeField(decoded) ~= field then return end
+			field = decoded
+		end
+		fields[#fields+1] = field
+	end
+	return fields
+end
+
+local function boolean(value)
+	if value == "true" then return true end
+	if value == "false" then return false end
+end
+
+local function number(value)
+	if value:find("[^0-9eE.+%-]") then return end
+	local n = tonumber(value)
+	if n and math.abs(n) <= 2147483647 then return n end
+end
+
+local function id(value, max)
+	if not value:match("^%d+$") then return end
+	local n = tonumber(value)
+	if n and n > 0 and n <= (max or 4294967295) then return n end
+end
+
+-- Extra GUI dropdowns are built on demand, outside TabList.
+local choices = {
+	RaidDirection = 8, PartyDirection = 4, PartyPetDirection = 8,
+	PartyPetVisability = 3, InstanceAuraDispellType = 3,
+}
+
+local function settingNumber(group, key, value)
+	local n = number(value)
+	if not n then return end
+	for _, options in pairs(G.TabList) do
+		for _, option in ipairs(options) do
+			if option[2] == group and option[3] == key then
+				local data = option[6]
+				if option[1] == 3 then
+					-- The two aura size sliders still describe legacy scale
+					-- factors, while the current defaults are pixel sizes.
+					if (key == "CornerBuffsSize" or key == "CustomInstanceAuraSize") and n > data[2] then
+						return id(value, 500)
 					end
-				else
-					if Config.DB[KEY][key] ~= G.DefaultSettings[KEY][key] then -- don't export default settings
-						text = text..";"..KEY..":"..key..":"..tostring(value)
-					end
+					if n < data[1] or n > data[2] or (data[3] == 1 and n % 1 ~= 0) then return end
+				elseif option[1] == 4 and not data[n] then
+					return
 				end
+				return n
 			end
 		end
 	end
-
-	for KEY, VALUE in pairs(LauringUIAccountDB) do
-		if spellBooleanValues[KEY] then
-			text = text..";ACCOUNT:"..KEY
-			for spellID, value in pairs(VALUE) do
-				text = text..":"..spellID..":"..tostring(value)
-			end
-		elseif KEY == "RaidDebuffs" then
-			for instName, value in pairs(VALUE) do
-				for spellID, prio in pairs(value) do
-					text = text..";ACCOUNT:"..KEY..":"..instName..":"..spellID..":"..prio
-				end
-			end
-		elseif KEY == "ProfileIndex" or KEY == "ProfileNames" then
-			text = text..";ACCOUNT:"..KEY
-			for k, v in pairs(VALUE) do
-				text = text..":"..k..":"..v
-			end
-		elseif KEY == "CornerSpells" then
-			text = text..";ACCOUNT:"..KEY
-			for class, value in pairs(VALUE) do
-				if class == DB.MyClass then
-					text = text..":"..class
-					for spellID, data in pairs(value) do
-						if not bloodlustFilter[spellID] then
-							local anchor, filter = unpack(data)
-							anchor = anchor or ""
-							text = text..":"..spellID..":"..anchor..":"..tostring(filter or false)
-						end
-					end
-				end
-			end
-		elseif VALUE == true or VALUE == false or accountStrValues[KEY] then
-			text = text..";ACCOUNT:"..KEY..":"..tostring(VALUE)
-		end
+	local count = choices[key]
+	if key:find("AuraDirection$") then count = 4 end
+	if key:find("[Bb]uffType$") then count = 3 end
+	if key:find("[HM]PTag$") then count = #G.HealthValues end
+	if count then return id(value, count) end
+	if key:find("NumBuff$") or key:find("NumDebuff$") then return id(value, 40) end
+	if key:find("PerRow$") then return id(value, 20) end
+	if key:find("Rows$") or key == "RaidGroups" then return id(value, 8) end
+	if key == "PartyPetPerColumn" then return id(value, 40) end
+	if key == "PartyPetMaxColumn" then return id(value, 5) end
+	if key:find("Offset$") then return n end
+	if key == "SplitCount" then return id(value) end
+	if key == "MaxAddOns" and n % 1 ~= 0 then return end
+	if key:find("Width$") or key:find("Size$") then return id(value, 500) end
+	if key:find("PowerHeight$") then
+		if n >= 0 and n <= 30 and n % 1 == 0 then return n end
+		return
 	end
-
-	G.ProfileDataFrame.editBox:SetText(Core:Encode(text))
-	G.ProfileDataFrame.editBox:HighlightText()
+	if key:find("Height$") then return id(value, 200) end
+	if n < 0 or (n == 0 and key:find("Scale$")) then return end
+	return n
 end
 
-local function toBoolean(value)
-	if value == "true" then
-		return true
-	elseif value == "false" then
-		return false
-	end
+local points = {
+	TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true,
+	RIGHT = true, BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true,
+}
+
+local movers = {
+	PlayerUF = true, TargetUF = true, TotUF = true, PetUF = true, FocusUF = true, FotUF = true,
+	PartyFrame = true, PartyPet = true, RaidFrame = true, QuestTracker = true, teksLoot = true,
+	GameTooltip = true, LeftInfobar = true, RightInfobar = true,
+	PlayerCastbar = true, PetCastbar = true, TargetCastbar = true, FocusCastbar = true,
+}
+
+local function readMover(f)
+	if #f ~= 7 or not points[f[3]] or f[4] ~= "UIParent" or not points[f[5]] then return end
+	local x, y = number(f[6]), number(f[7])
+	if x and y then return {f[3], f[4], f[5], x, y} end
 end
 
-local function ReloadDefaultSettings()
-	for i, j in pairs(G.DefaultSettings) do
-		if type(j) == "table" then
-			if not Config.DB[i] then Config.DB[i] = {} end
-			for k, v in pairs(j) do
-				Config.DB[i][k] = v
-			end
+local function readPairs(key, f)
+	if #f % 2 ~= 0 then return end
+	local values = {}
+	for i = 3, #f, 2 do
+		local k, v = f[i], f[i+1]
+		if key == "ProfileIndex" then
+			if not k:match("^[^%-]+%-.+$") then return end
+			v = id(v, 3)
+		elseif key == "ProfileNames" then
+			k = id(k, 3)
+		elseif key == "CustomNames" then
+			k = id(k, 5)
+		elseif key == "CustomItems" then
+			k, v = id(k), id(v, 5)
+		elseif key == "CustomUnits" and not tonumber(k) then
+			if k == "" then return end
+			v = boolean(v)
 		else
-			Config.DB[i] = j
+			k, v = id(k), boolean(v)
+		end
+		if not k or v == nil or values[k] ~= nil then return end
+		values[k] = v
+	end
+	return values
+end
+
+local function readCorners(f, class)
+	if #f == 2 then return {} end
+	if f[3] ~= class or #f % 3 ~= 0 then return end
+	local spells = {}
+	for i = 4, #f, 3 do
+		local spell, anchor, filter = id(f[i]), f[i+1], boolean(f[i+2])
+		if not spell or spells[spell] or filter == nil then return end
+		if anchor == "" and not filter then
+			spells[spell] = {} -- suppress a default spell
+		elseif anchor == "TOPRIGHT" or anchor == "BOTTOMRIGHT" then
+			spells[spell] = {anchor, filter}
+		else
+			return
 		end
 	end
+	return spells
+end
+
+local function readAccount(account, key, f, class)
+	if key == "RaidDebuffs" then
+		if #f ~= 5 or f[3] == "" then return end
+		local spell, priority = id(f[4]), number(f[5])
+		if not spell or not priority or priority < 0 or priority > 6 or priority % 1 ~= 0 then return end
+		account.RaidDebuffs = account.RaidDebuffs or {}
+		local instance = account.RaidDebuffs[f[3]] or {}
+		if instance[spell] ~= nil then return end
+		instance[spell] = priority
+		account.RaidDebuffs[f[3]] = instance
+		return true
+	end
+	if account[key] ~= nil then return end
+	if key == "CornerSpells" then
+		account[key] = readCorners(f, class)
+	elseif spellBooleanValues[key] or key == "ProfileNames" or key == "ProfileIndex" then
+		account[key] = readPairs(key, f)
+	elseif #f == 3 then
+		if accountStrValues[key] then
+			account[key] = f[3]
+		elseif type(G.AccountSettings[key]) == "boolean" then
+			account[key] = boolean(f[3])
+		end
+	end
+	return account[key] ~= nil
+end
+
+-- Keep retired f6c2070 values under their own keys. Old scale factors
+-- aren't interchangeable with current pixel sizes.
+local legacyUFs = {
+	ShowInstanceAuras = true, InstanceAuraClickThrough = false, InstanceAuraScale = 1,
+	InstanceAuraDispellType = 1, DebuffClickThrough = false, CornerBuffsScale = 1,
+}
+local aliases = {InfoStrLeft = "InfoStringLeft", InfoStrRight = "InfoStringRight"}
+
+local function readSetting(group, key, f)
+	if group == "Mover" then
+		if type(key) == "number" or movers[key] or key:match("^Boss[1-5]$") then return readMover(f) end
+		return
+	end
+	local default = G.DefaultSettings[group][key]
+	if default == nil and group == "UFs" then default = legacyUFs[key] end
+	if type(default) == "table" then
+		if default.r then
+			if #f ~= 8 then return end
+			local color = {}
+			for i = 3, 7, 2 do
+				local channel, n = f[i], number(f[i+1])
+				if not default[channel] or color[channel] or not n or n < 0 or n > 1 then return end
+				color[channel] = n
+			end
+			return color
+		elseif booleanTable[key] or key == "CustomItems" or key == "CustomNames" then
+			return readPairs(key, f)
+		end
+	elseif #f == 3 then
+		if type(default) == "string" then return f[3] end
+		if type(default) == "boolean" then return boolean(f[3]) end
+		if type(default) == "number" then return settingNumber(group, key, f[3]) end
+	end
+end
+
+local function parseProfile(text, validateOnly)
+	local body, _, class, version = readProfile(text)
+	if not body then return end
+	local changes, account = {}, {}
+	for record in (body..";"):gmatch("([^;]*);") do
+		local f = fieldsOf(record, version)
+		if not f or #f < 2 then return end
+		local group, key = f[1], f[2]
+		if group == "ACCOUNT" then
+			if not readAccount(account, key, f, class) then return end
+		else
+			if not G.DefaultSettings[group] then return end
+			if group == "Infobar" then key = aliases[key] or key end
+			if group == "Mover" then key = id(key) or key end
+			changes[group] = changes[group] or {}
+			if changes[group][key] ~= nil then return end
+			local value = readSetting(group, key, f)
+			if value == nil then return end
+			changes[group][key] = value
+		end
+	end
+
+	-- These tables are always emitted, including when empty. Legacy streams
+	-- have no byte count, so a missing section is also a truncation signal.
+	if not account.ProfileIndex or not account.ProfileNames or not account.CornerSpells then return end
+	for key in pairs(spellBooleanValues) do
+		if not account[key] then return end
+	end
+	if validateOnly then return true end
+
+	local candidate = CopyTable(G.DefaultSettings)
+	for group, values in pairs(changes) do
+		for key, value in pairs(values) do candidate[group][key] = value end
+	end
+	-- Account lists merge, unlike the default-backed per-profile lists.
+	local shared = {}
+	for key, values in pairs(account) do
+		if key == "CornerSpells" then
+			if class == DB.MyClass then
+				local classes = CopyTable(LauringUIAccountDB[key])
+				classes[class] = classes[class] or {}
+				for spell, data in pairs(values) do classes[class][spell] = data end
+				shared[key] = classes
+			end
+		elseif type(values) == "table" then
+			local merged = CopyTable(LauringUIAccountDB[key])
+			for k, v in pairs(values) do
+				if key == "RaidDebuffs" then
+					merged[k] = merged[k] or {}
+					for spell, priority in pairs(v) do merged[k][spell] = priority end
+				else
+					merged[k] = v
+				end
+			end
+			shared[key] = merged
+		else
+			shared[key] = values
+		end
+	end
+	return candidate, shared
 end
 
 function G:ImportGUIData()
-	local profile = G.ProfileDataFrame.editBox:GetText()
-	if Core:IsBase64(profile) then profile = Core:Decode(profile) end
-	local options = {strsplit(";", profile)}
-	local title, version, _, _ = strsplit(":", options[1])
-	if title ~= "LauringUISettings" then
+	local candidate, shared = parseProfile(G.ProfileDataFrame.editBox:GetText())
+	if not candidate then
 		UIErrorsFrame:AddMessage(DB.InfoColor..L["Import data error"])
 		return
 	end
-
-	-- we don't export default settings, so need to reload it
-	ReloadDefaultSettings()
-
-	for i = 2, #options do
-		local option = options[i]
-		local key, value, arg1 = strsplit(":", option)
-		if arg1 == "true" or arg1 == "false" then
-			if key == "ACCOUNT" then
-				LauringUIAccountDB[value] = toBoolean(arg1)
-			else
-				Config.DB[key][value] = toBoolean(arg1)
-			end
-		elseif arg1 == "EMPTYTABLE" then
-			Config.DB[key][value] = {}
-		elseif strfind(value, "Color") and (arg1 == "r" or arg1 == "g" or arg1 == "b") then
-			local colors = {select(3, strsplit(":", option))}
-			if Config.DB[key][value] then
-				for j = 1, #colors, 2 do
-					Config.DB[key][value][colors[j]] = tonumber(colors[j + 1])
-				end
-			end
-		elseif booleanTable[value] then
-			local results = {select(3, strsplit(":", option))}
-			for j = 1, #results, 2 do
-				Config.DB[key][value][tonumber(results[j]) or results[j]] = toBoolean(results[j + 1])
-			end
-		elseif value == "CustomItems" or value == "CustomNames" then
-			local results = {select(3, strsplit(":", option))}
-			for j = 1, #results, 2 do
-				Config.DB[key][value][tonumber(results[j])] = tonumber(results[j+1]) or results[j+1]
-			end
-		elseif key == "Mover" then
-			local relFrom, parent, relTo, x, y = select(3, strsplit(":", option))
-			local valueNumber = tonumber(value) or value
-			x = tonumber(x)
-			y = tonumber(y)
-			Config.DB[key][valueNumber] = {relFrom, parent, relTo, x, y}
-		elseif value == "InfoStrLeft" or value == "InfoStrRight" or accountStrValues[value] then
-			if key == "ACCOUNT" then
-				LauringUIAccountDB[value] = arg1
-			else
-				Config.DB[key][value] = arg1
-			end
-		elseif key == "ACCOUNT" then
-			if spellBooleanValues[value] then
-				local results = {select(3, strsplit(":", option))}
-				for j = 1, #results, 2 do
-					LauringUIAccountDB[value][tonumber(results[j])] = toBoolean(results[j+1])
-				end
-			elseif value == "RaidDebuffs" then
-				local instName, spellID, priority = select(3, strsplit(":", option))
-				if not LauringUIAccountDB[value][instName] then LauringUIAccountDB[value][instName] = {} end
-				LauringUIAccountDB[value][instName][tonumber(spellID)] = tonumber(priority)
-			elseif value == "CornerSpells" then
-				local results = {select(3, strsplit(":", option))}
-				local class = results[1]
-				if class == DB.MyClass then
-					for j = 2, #results, 6 do
-						local spellID, anchor, filter = results[j], results[j + 1], results[j + 2]
-						spellID = tonumber(spellID)
-						filter = toBoolean(filter)
-						if not LauringUIAccountDB[value][class] then LauringUIAccountDB[value][class] = {} end
-						if anchor == "" then
-							LauringUIAccountDB[value][class][spellID] = {}
-						else
-							LauringUIAccountDB[value][class][spellID] = {anchor, filter}
-						end
-					end
-				end
-			elseif value == "ProfileIndex" then
-				local results = {select(3, strsplit(":", option))}
-				for j = 1, #results, 2 do
-					LauringUIAccountDB[value][results[j]] = tonumber(results[j + 1])
-				end
-			elseif value == "ProfileNames" then
-				local results = {select(3, strsplit(":", option))}
-				for j = 1, #results, 2 do
-					LauringUIAccountDB[value][tonumber(results[j])] = results[j + 1]
-				end
-			end
-		elseif tonumber(arg1) then
-			if value == "StatOrder" then
-				Config.DB[key][value] = arg1
-			elseif Config.DB[key] then
-				Config.DB[key][value] = tonumber(arg1)
-			end
-		end
+	-- Overlay defined settings only. Keep omitted movers, TempAnchor and
+	-- unrecognized SavedVariables on the original active profile.
+	for group, values in pairs(candidate) do
+		Config.DB[group] = Config.DB[group] or {}
+		for key, value in pairs(values) do Config.DB[group][key] = value end
 	end
+	for key, value in pairs(shared) do LauringUIAccountDB[key] = value end
 	ReloadUI()
 end
 
-local function updateTooltip()
-	local dataFrame = G.ProfileDataFrame
-	local profile = dataFrame.editBox:GetText()
-	if Core:IsBase64(profile) then profile = Core:Decode(profile) end
-	local option = strsplit(";", profile)
-	local title, version, name, class = strsplit(":", option)
-	if title == "LauringUISettings" then
-		dataFrame.version = version
-		dataFrame.name = name
-		dataFrame.class = class
-	else
-		dataFrame.version = nil
+local function addPairs(records, group, key, values)
+	local fields = {group, key}
+	for k, v in pairs(values) do
+		fields[#fields+1] = encodeField(k)
+		fields[#fields+1] = encodeField(v)
 	end
+	records[#records+1] = table.concat(fields, ":")
+end
+
+local function exportProfile()
+	local records = {}
+	for group, defaults in pairs(G.DefaultSettings) do
+		for key, value in pairs(Config.DB[group]) do
+			local default = defaults[key]
+			if group == "Mover" then
+				local fields = {group, encodeField(key)}
+				for i, v in ipairs(value) do fields[i+2] = encodeField(v) end
+				records[#records+1] = table.concat(fields, ":")
+			elseif type(default) == "table" then
+				addPairs(records, group, key, value)
+			elseif (default ~= nil or (group == "UFs" and legacyUFs[key] ~= nil)) and value ~= default then
+				records[#records+1] = group..":"..key..":"..encodeField(value)
+			end
+		end
+	end
+
+	for key, value in pairs(LauringUIAccountDB) do
+		if spellBooleanValues[key] or key == "ProfileIndex" or key == "ProfileNames" then
+			addPairs(records, "ACCOUNT", key, value)
+		elseif key == "RaidDebuffs" then
+			for instance, spells in pairs(value) do
+				for spell, priority in pairs(spells) do
+					records[#records+1] = "ACCOUNT:RaidDebuffs:"..encodeField(instance)..":"..spell..":"..priority
+				end
+			end
+		elseif key == "CornerSpells" then
+			local fields = {"ACCOUNT", key, DB.MyClass}
+			for spell, data in pairs(value[DB.MyClass] or {}) do
+				if not bloodlustFilter[spell] then
+					fields[#fields+1] = spell
+					fields[#fields+1] = encodeField(data[1] or "")
+					fields[#fields+1] = tostring(data[2] or false)
+				end
+			end
+			records[#records+1] = table.concat(fields, ":")
+		elseif type(G.AccountSettings[key]) == "boolean" or accountStrValues[key] then
+			records[#records+1] = "ACCOUNT:"..key..":"..encodeField(value)
+		end
+	end
+
+	local body = table.concat(records, ";")
+	local text = "LauringUISettings:2:"..DB.MyName..":"..DB.MyClass..":"..#body..";"..body
+	if #text > math.floor(maxLetters / 4) * 3 or not parseProfile(text, true) then return end
+	return Core:Encode(text)
+end
+
+function G:ExportGUIData()
+	local editBox = G.ProfileDataFrame.editBox
+	local text = exportProfile()
+	editBox:SetText(text or "")
+	if not text then
+		UIErrorsFrame:AddMessage(DB.InfoColor..L["Export data error"])
+		return
+	end
+	editBox:HighlightText()
+end
+
+local function updateTooltip()
+	local frame = G.ProfileDataFrame
+	local _, name, class, version = readProfile(frame.editBox:GetText())
+	frame.name, frame.class, frame.version = name, class, version
 end
 
 function G:CreateDataFrame()
@@ -541,7 +715,7 @@ function G:CreateDataFrame()
 
 	local editBox = CreateFrame("EditBox", nil, dataFrame)
 	editBox:SetMultiLine(true)
-	editBox:SetMaxLetters(99999)
+	editBox:SetMaxLetters(maxLetters)
 	editBox:EnableMouse(true)
 	editBox:SetAutoFocus(true)
 	editBox:SetFont(DB.Font[1], 14, "")
@@ -563,7 +737,11 @@ function G:CreateDataFrame()
 	local accept = Core.CreateButton(dataFrame, 100, 20, OKAY)
 	accept:SetPoint("BOTTOM", 0, 10)
 	accept:SetScript("OnClick", function(self)
-		if self.text:GetText() ~= OKAY and dataFrame.editBox:GetText() ~= "" then
+		if self.text:GetText() ~= OKAY then
+			if dataFrame.editBox:GetText() == "" then
+				UIErrorsFrame:AddMessage(DB.InfoColor..L["Import data error"])
+				return
+			end
 			StaticPopup_Show("LAURINGUI_IMPORT_DATA")
 		end
 		dataFrame:Hide()
@@ -577,7 +755,7 @@ function G:CreateDataFrame()
 		if dataFrame.version then
 			GameTooltip:AddLine(L["Data Info"])
 			GameTooltip:AddDoubleLine(L["Version"], dataFrame.version, .6,.8,1, 1,1,1)
-			GameTooltip:AddDoubleLine(L["Character"], dataFrame.name, .6,.8,1, Core.ClassColor(dataFrame.class))
+			GameTooltip:AddDoubleLine(L["Character"], dataFrame.name, .6,.8,1, Core:ClassColor(dataFrame.class))
 		else
 			GameTooltip:AddLine(L["Data Exception"], 1,0,0)
 		end
