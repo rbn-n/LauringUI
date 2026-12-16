@@ -249,7 +249,7 @@ local function ConfigurePlate(frame)
 	local element, db = frame.Auras, Config.DB.Nameplates
 	local size, height = db.AuraSize, db.AuraSize * db.SizeRatio
 	local count, space = db.MaxAuras, element.spacing
-	local plateWidth = frame:GetWidth()
+	local plateWidth = frame.configuredPlateWidth
 	if element.plateWidth == plateWidth and element.width == size and element.height == height
 		and element.fontSize == db.FontSize and element.colorDebuffs == db.DebuffColor
 		and element.desaturate == db.Desaturate and element.glowMode == db.DispellMode

@@ -646,13 +646,18 @@ local function CreateFrameText(frame)
 	frame.healthValue = healthText
 end
 
+local function SetPlateSize(frame, width, height)
+	-- Aura layout needs the logical width even when frame dimensions are secret.
+	frame.configuredPlateWidth = width
+	frame:SetSize(width, height)
+end
+
 function Nameplates:Create()
 	self.mystyle = "Nameplate"
-	-- oUF initially anchors both corners to the Blizzard nameplate.
+	-- Replace oUF's corner anchors but inherit the native plate's effective scale.
 	self:ClearAllPoints()
-	self:SetSize(Config.DB["Nameplates"]["PlateWidth"], Config.DB["Nameplates"]["PlateHeight"])
+	SetPlateSize(self, Config.DB["Nameplates"]["PlateWidth"], Config.DB["Nameplates"]["PlateHeight"])
 	self:SetPoint("CENTER")
-	self:SetScale(LauringUIAccountDB["UIScale"])
 
 	local health = CreateFrame("StatusBar", nil, self)
 	health:SetAllPoints()
@@ -776,7 +781,7 @@ local function UpdateSize(frame)
 		frame:Tag(frame.nameText, nameTags[nameType])
 		frame.__tagIndex = nameType
 
-		frame:SetSize(plateWidth, plateHeight)
+		SetPlateSize(frame, plateWidth, plateHeight)
 		Core.SetFontSize(frame.tarName, nameTextSize+4)
 		frame.Castbar.Icon:SetSize(iconSize, iconSize)
 		frame.Castbar.glowFrame:SetSize(iconSize+8, iconSize+8)
