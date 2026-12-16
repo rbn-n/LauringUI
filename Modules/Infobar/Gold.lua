@@ -8,15 +8,12 @@ local format, pairs, wipe, unpack = string.format, pairs, table.wipe, unpack
 local CLASS_ICON_TCOORDS = CLASS_ICON_TCOORDS
 local GetMoney = GetMoney
 local IsControlKeyDown = IsControlKeyDown
-local GetBackpackCurrencyInfo = GetBackpackCurrencyInfo
-local C_CurrencyInfo_GetCurrencyInfo = C_CurrencyInfo.GetCurrencyInfo
-local CalculateTotalNumberOfFreeBagSlots = CalculateTotalNumberOfFreeBagSlots
 local slotString = L["Bags"]..": %s%d"
 
 local profit, spent, oldMoney = 0, 0, 0
 local myName, myRealm = DB.MyName, DB.MyRealm
 
-local crossRealms = GetAutoCompleteRealms()
+local crossRealms = C_AutoComplete.GetAutoCompleteRealms()
 if not crossRealms or #crossRealms == 0 then
 	crossRealms = {[1]=myRealm}
 end
@@ -41,6 +38,7 @@ local menuList = {
 }
 
 local function getClassIcon(class)
+	if not CLASS_ICON_TCOORDS[class] then return "" end
 	local c1, c2, c3, c4 = unpack(CLASS_ICON_TCOORDS[class])
 	c1, c2, c3, c4 = (c1+.03)*50, (c2-.03)*50, (c3+.03)*50, (c4-.03)*50
 	local classStr = "|TInterface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes:13:15:0:-1:50:50:"..c1..":"..c2..":"..c3..":"..c4.."|t "
@@ -48,7 +46,8 @@ local function getClassIcon(class)
 end
 
 local function getSlotString()
-	local num = CalculateTotalNumberOfFreeBagSlots()
+	local num = C_Container.CalculateTotalNumberOfFreeBagSlots()
+	if issecretvalue(num) or not num then return L["Bags"]..": "..UNKNOWN end
 	if num < 10 then
 		return format(slotString, "|cffff0000", num)
 	else
@@ -58,6 +57,7 @@ end
 
 INFO.eventList = {
 	"PLAYER_MONEY",
+	"CURRENCY_DISPLAY_UPDATE",
 	"SEND_MAIL_MONEY_CHANGED",
 	"SEND_MAIL_COD_CHANGED",
 	"PLAYER_TRADE_MONEY",
@@ -65,16 +65,20 @@ INFO.eventList = {
 	"PLAYER_ENTERING_WORLD",
 }
 
-INFO.onEvent = function(self, event, arg1)
-	if event == "PLAYER_ENTERING_WORLD" then
+INFO.onEvent = function(self, event)
+	if event == "CURRENCY_DISPLAY_UPDATE" then
+		if GameTooltip:IsShown() and GameTooltip:IsOwned(self) then self:onEnter() end
+		return
+	elseif event == "PLAYER_ENTERING_WORLD" then
 		oldMoney = GetMoney()
 		self:UnregisterEvent(event)
 
 		if LauringUIAccountDB["ShowSlots"] then
-			self:RegisterEvent("BAG_UPDATE")
+			self:RegisterEvent("BAG_UPDATE_DELAYED")
 		end
-	elseif event == "BAG_UPDATE" then
-		if arg1 < 0 or arg1 > 4 then return end
+	elseif event == "BAG_UPDATE_DELAYED" then
+		self.text:SetText(getSlotString())
+		return
 	end
 
 	local newMoney = GetMoney()
@@ -92,24 +96,19 @@ INFO.onEvent = function(self, event, arg1)
 
 	if not LauringUIAccountDB["TotalGold"][myRealm] then LauringUIAccountDB["TotalGold"][myRealm] = {} end
 	if not LauringUIAccountDB["TotalGold"][myRealm][myName] then LauringUIAccountDB["TotalGold"][myRealm][myName] = {} end
-	LauringUIAccountDB["TotalGold"][myRealm][myName][1] = GetMoney()
+	LauringUIAccountDB["TotalGold"][myRealm][myName][1] = newMoney
 	LauringUIAccountDB["TotalGold"][myRealm][myName][2] = DB.MyClass
 
 	oldMoney = newMoney
 end
 
-local RebuildCharList
-
 local function clearCharGold(_, realm, name)
 	LauringUIAccountDB["TotalGold"][realm][name] = nil
 	DropDownList1:Hide()
-	RebuildCharList()
 end
 
-function RebuildCharList()
-	for i = 2, #menuList do
-		if menuList[i] then wipe(menuList[i]) end
-	end
+local function RebuildCharList()
+	for i = #menuList, 2, -1 do menuList[i] = nil end
 
 	local charList = {}
 	for _, realm in pairs(crossRealms) do
@@ -135,7 +134,7 @@ function RebuildCharList()
 	for _, entry in ipairs(charList) do
 		index = index + 1
 		if not menuList[index] then menuList[index] = {} end
-		menuList[index].text = Core.HexRGB(Core.ClassColor(entry.class))..Ambiguate(entry.name.."-"..entry.realm, "none")
+		menuList[index].text = Core.HexRGB(Core:ClassColor(entry.class))..Ambiguate(entry.name.."-"..entry.realm, "none")
 		menuList[index].notCheckable = true
 		menuList[index].arg1 = entry.realm
 		menuList[index].arg2 = entry.name
@@ -146,17 +145,14 @@ end
 INFO.onMouseUp = function(self, btn)
 	if btn == "RightButton" then
 		if IsControlKeyDown() then
-			if not menuList[1].created then
-				RebuildCharList()
-				menuList[1].created = true
-			end
+			RebuildCharList()
 			EasyMenu(menuList, Core.EasyMenu, self, -80, 100, "MENU", 1)
 		else
 			LauringUIAccountDB["ShowSlots"] = not LauringUIAccountDB["ShowSlots"]
 			if LauringUIAccountDB["ShowSlots"] then
-				self:RegisterEvent("BAG_UPDATE")
+				self:RegisterEvent("BAG_UPDATE_DELAYED")
 			else
-				self:UnregisterEvent("BAG_UPDATE")
+				self:UnregisterEvent("BAG_UPDATE_DELAYED")
 			end
 			self:onEvent()
 		end
@@ -218,7 +214,7 @@ INFO.onEnter = function(self)
 
 	GameTooltip:AddLine(L["RealmCharacter"], .6,.8,1)
 	for _, entry in ipairs(charList) do
-		local r, g, b = Core.ClassColor(entry.class)
+		local r, g, b = Core:ClassColor(entry.class)
 		GameTooltip:AddDoubleLine(
 			getClassIcon(entry.class)..entry.fullName,
 			module:GetMoneyString(entry.gold),
@@ -229,17 +225,23 @@ INFO.onEnter = function(self)
 	GameTooltip:AddLine(" ")
 	GameTooltip:AddDoubleLine(TOTAL..":", module:GetMoneyString(totalGold), .6,.8,1, 1,1,1)
 
-	for i = 1, GetNumWatchedTokens() do
-		local name, count, icon, currencyID = GetBackpackCurrencyInfo(i)
-		if name and i == 1 then
-			GameTooltip:AddLine(" ")
-			GameTooltip:AddLine(CURRENCY..":", .6,.8,1)
-		end
-		if name and count then
-			local total = C_CurrencyInfo_GetCurrencyInfo(currencyID).maxQuantity
+	local hasCurrency
+	for i = 1, BackpackTokenFrame:GetMaxTokensWatched() do
+		local currency = C_CurrencyInfo.GetBackpackCurrencyInfo(i)
+		if not issecretvalue(currency) and currency and canaccesstable(currency)
+			and not hasanysecretvalues(currency.name, currency.quantity, currency.iconFileID, currency.currencyTypesID)
+			and currency.name and currency.quantity then
+			if not hasCurrency then
+				GameTooltip:AddLine(" ")
+				GameTooltip:AddLine(CURRENCY..":", .6,.8,1)
+				hasCurrency = true
+			end
+			local name, count, icon = currency.name, currency.quantity, currency.iconFileID
+			local detail = currency.currencyTypesID and C_CurrencyInfo.GetCurrencyInfo(currency.currencyTypesID)
+			local total = not issecretvalue(detail) and detail and canaccesstable(detail) and detail.maxQuantity
 			icon = replacedTextures[icon] or icon
-			local iconTexture = " |T"..icon..":13:15:0:0:50:50:4:46:4:46|t"
-			if total > 0 then
+			local iconTexture = icon and " |T"..icon..":13:15:0:0:50:50:4:46:4:46|t" or ""
+			if not issecretvalue(total) and total and total > 0 then
 				GameTooltip:AddDoubleLine(name, count.."/"..total..iconTexture, 1,1,1, 1,1,1)
 			else
 				GameTooltip:AddDoubleLine(name, count..iconTexture, 1,1,1, 1,1,1)

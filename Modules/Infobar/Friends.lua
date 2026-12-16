@@ -4,123 +4,108 @@ local module = Core:GetModule("Infobar")
 
 local INFO = module:RegisterInfobar("Friend", Config.Infobar.FriendsPosition)
 
-local format, sort, wipe, unpack, tinsert = string.format, table.sort, table.wipe, unpack, table.insert
-local C_Timer_After = C_Timer.After
-local C_FriendList_GetNumFriends = C_FriendList.GetNumFriends
-local C_FriendList_GetNumOnlineFriends = C_FriendList.GetNumOnlineFriends
-local C_FriendList_GetFriendInfoByIndex = C_FriendList.GetFriendInfoByIndex
-local BNet_GetValidatedCharacterName = BNet_GetValidatedCharacterName
-local BNet_GetClientEmbeddedAtlas = BNet_GetClientEmbeddedAtlas
-local CanCooperateWithGameAccount, GetRealZoneText, GetQuestDifficultyColor = CanCooperateWithGameAccount, GetRealZoneText, GetQuestDifficultyColor
-local BNGetNumFriends, BNGetFriendInfo, BNGetGameAccountInfo, BNGetNumFriendGameAccounts, BNGetFriendGameAccountInfo = BNGetNumFriends, BNGetFriendInfo, BNGetGameAccountInfo, BNGetNumFriendGameAccounts, BNGetFriendGameAccountInfo
-local HybridScrollFrame_GetOffset, HybridScrollFrame_Update = HybridScrollFrame_GetOffset, HybridScrollFrame_Update
-local BNET_CLIENT_WOW, UNKNOWN, GUILD_ONLINE_LABEL, CHARACTER_FRIEND = BNET_CLIENT_WOW, UNKNOWN, GUILD_ONLINE_LABEL, CHARACTER_FRIEND
-local FRIENDS_TEXTURE_ONLINE, FRIENDS_TEXTURE_AFK, FRIENDS_TEXTURE_DND = FRIENDS_TEXTURE_ONLINE, FRIENDS_TEXTURE_AFK, FRIENDS_TEXTURE_DND
-local EXPANSION_NAME0 = EXPANSION_NAME0
-local WOW_PROJECT_ID = WOW_PROJECT_ID or 14
-local WOW_PROJECT_60 = WOW_PROJECT_CLASSIC or 2
-local WOW_PROJECT_MAINLINE = WOW_PROJECT_MAINLINE or 1
-local CLIENT_WOW_DIFF = "WoV"
-
-local infoFrame, updateRequest, prevTime
+local format, sort, wipe = string.format, table.sort, table.wipe
+local infoFrame
 local friendTable, bnetTable = {}, {}
 local activeZone, inactiveZone = "|cff4cff4c", DB.GreyColor
 local noteString = "|T"..DB.CopyTexture..":12|t %s"
 local broadcastString = "|TInterface\\FriendsFrame\\BroadcastIcon:12|t %s (%s)"
-local onlineString = gsub(ERR_FRIEND_ONLINE_SS, ".+h", "")
-local offlineString = gsub(ERR_FRIEND_OFFLINE_S, "%%s", "")
 
-local menuList = {
-	[1] = {text = L["Join or Invite"], isTitle = true, notCheckable = true}
-}
+local function public(value)
+	if not issecretvalue(value) then return value end
+end
+
+local function readable(data)
+	return public(data) and canaccesstable(data)
+end
+
+local function label(value)
+	if public(value) and value ~= "" then return value end
+	return UNKNOWN
+end
+
+local function status(afk, dnd)
+	if afk then return FRIENDS_TEXTURE_AFK end
+	if dnd then return FRIENDS_TEXTURE_DND end
+	return FRIENDS_TEXTURE_ONLINE
+end
 
 local function SortFriends(a, b)
-	if a[1] and b[1] then
-		return a[1] < b[1]
-	end
+	return a.name < b.name
 end
 
 local function BuildFriendTable(num)
 	wipe(friendTable)
-
 	for i = 1, num do
-		local info = C_FriendList_GetFriendInfoByIndex(i)
-		if info and info.connected then
-			local status = FRIENDS_TEXTURE_ONLINE
-			if info.afk then
-				status = FRIENDS_TEXTURE_AFK
-			elseif info.dnd then
-				status = FRIENDS_TEXTURE_DND
-			end
-			local class = DB.ClassList[info.className]
-			tinsert(friendTable, {info.name, info.level, class, info.area, status, info.notes})
+		local info = C_FriendList.GetFriendInfoByIndex(i)
+		if readable(info) and public(info.connected) then
+			friendTable[#friendTable+1] = {
+				name = label(info.name), target = public(info.name), level = public(info.level),
+				class = DB.ClassList[public(info.className)], area = label(info.area),
+				status = status(public(info.afk), public(info.dnd)), note = public(info.notes),
+			}
 		end
 	end
-
 	sort(friendTable, SortFriends)
 end
 
 local function SortBNFriends(a, b)
-	if DB.MyFaction == "Alliance" then
-		return a[5] == b[5] and a[4] < b[4] or a[5] > b[5]
-	else
-		return a[5] == b[5] and a[4] > b[4] or a[5] > b[5]
+	if a.group ~= b.group then return a.group > b.group end
+	if a.faction ~= b.faction then
+		if DB.MyFaction == "Alliance" then return a.faction < b.faction end
+		return a.faction > b.faction
 	end
+	return a.name < b.name
 end
 
 local function BuildBNetTable(num)
 	wipe(bnetTable)
-
 	for i = 1, num do
-		local _, accountName, battleTag, _, charName, gameID, _, isOnline, _, isAFK, isDND, broadcastText, note, _, broadcastTime = BNGetFriendInfo(i)
-		if isOnline then
-			local _, _, client, realmName, _, factionName, _, class, _, zoneName, level, gameText, _, _, _, _, _, isGameAFK, isGameBusy, _, wowProjectID = BNGetGameAccountInfo(gameID)
-
-			charName = BNet_GetValidatedCharacterName(charName, battleTag, client)
-			class = DB.ClassList[class]
-
-			local status, infoText
-			if isAFK or isGameAFK then
-				status = FRIENDS_TEXTURE_AFK
-			elseif isDND or isGameBusy then
-				status = FRIENDS_TEXTURE_DND
-			else
-				status = FRIENDS_TEXTURE_ONLINE
+		local account = C_BattleNet.GetFriendAccountInfo(i)
+		local game = readable(account) and account.gameAccountInfo
+		if readable(game) and public(game.isOnline) then
+			local client, project = public(game.clientProgram), public(game.wowProjectID)
+			local wow = client == BNET_CLIENT_WOW
+			local same = wow and project == WOW_PROJECT_ID
+			local tag = public(account.battleTag)
+			local name = public(account.accountName)
+			local character = BNet_GetValidatedCharacterName(public(game.characterName), tag, client)
+			local area = public(game.richPresence)
+			if same then
+				area = public(game.areaName)
+			elseif wow and project == WOW_PROJECT_MAINLINE then
+				area = CHARACTER_FRIEND
+			elseif wow and project == WOW_PROJECT_CLASSIC then
+				area = EXPANSION_NAME0
 			end
-			if client == BNET_CLIENT_WOW and wowProjectID == WOW_PROJECT_ID then
-				if not zoneName or zoneName == "" then
-					infoText = UNKNOWN
-				else
-					infoText = zoneName
-				end
-			else
-				if wowProjectID == WOW_PROJECT_MAINLINE then
-					infoText = CHARACTER_FRIEND
-				elseif wowProjectID == WOW_PROJECT_60 then
-					infoText = EXPANSION_NAME0
-				else
-					infoText = gameText
-				end
-			end
-			if client == BNET_CLIENT_WOW and wowProjectID ~= WOW_PROJECT_ID then client = CLIENT_WOW_DIFF end
-
-			tinsert(bnetTable, {i, accountName, charName, factionName, client, realmName, status, class, level, infoText, note, broadcastText, broadcastTime})
+			bnetTable[#bnetTable+1] = {
+				index = i, id = public(account.bnetAccountID),
+				name = label(name ~= "" and name or BNet_GetTruncatedBattleTag(tag)),
+				character = label(character), faction = public(game.factionName) or "",
+				client = client, subIcon = public(game.subIcon), same = same,
+				group = wow and not same and "WoV" or client or "",
+				status = status(public(account.isAFK) or public(game.isGameAFK), public(account.isDND) or public(game.isGameBusy)),
+				class = public(game.classFilename) or DB.ClassList[public(game.className)],
+				area = label(area), note = public(account.note),
+				broadcast = public(account.customMessage), time = public(account.customMessageTime),
+			}
 		end
 	end
-
 	sort(bnetTable, SortBNFriends)
 end
 
-local function IsPanelCanHide(self, elapsed)
-	self.timer = (self.timer or 0) + elapsed
-	if self.timer > .1 then
-		if not infoFrame:IsMouseOver() then
-			self:Hide()
-			self:SetScript("OnUpdate", nil)
-		end
-
-		self.timer = 0
+-- List indices can change when a friend signs out or changes games.
+local function currentAccount(row)
+	local account = C_BattleNet.GetFriendAccountInfo(row.index)
+	if row.id and readable(account) and public(account.bnetAccountID) == row.id
+		and readable(account.gameAccountInfo) and public(account.gameAccountInfo.isOnline) then
+		return account
 	end
+end
+
+local function delayLeave()
+	if infoFrame:IsMouseOver() or INFO:IsMouseOver() then return end
+	infoFrame:Hide()
 end
 
 local function UpdateInfoFrameAnchor(frame)
@@ -144,8 +129,8 @@ function INFO:FriendsPanel_Init()
 	local bg = Core.SetBD(infoFrame)
 	bg:SetBackdropColor(0, 0, 0, .7)
 
-	infoFrame:SetScript("OnLeave", function(frame)
-		frame:SetScript("OnUpdate", IsPanelCanHide)
+	infoFrame:SetScript("OnLeave", function()
+		C_Timer.After(.1, delayLeave)
 	end)
 
 	Core.CreateFS(infoFrame, 16, "|cff0099ff"..FRIENDS_LIST, nil, "TOPLEFT", 15, -10)
@@ -164,7 +149,7 @@ function INFO:FriendsPanel_Init()
 
 	local scrollChild = scrollFrame.scrollChild
 	local numButtons = 20 + 1
-	local buttonHeight = 22
+	local buttonHeight = 20
 	local buttons = {}
 	for i = 1, numButtons do
 		buttons[i] = INFO:FriendsPanel_CreateButton(scrollChild, i)
@@ -187,126 +172,97 @@ function INFO:FriendsPanel_Init()
 	Core.CreateFS(infoFrame, 13, invtInfo, false, "BOTTOMRIGHT", -15, 10)
 end
 
-local function inviteFunc(_, bnetIDGameAccount, guid)
-	FriendsFrame_InviteOrRequestToJoin(guid, bnetIDGameAccount)
-end
-
 local function buttonOnClick(self, btn)
-	if btn == "LeftButton" then
-		if IsAltKeyDown() then
-			if self.isBNet then
-				local index = 2
-				if #menuList > 1 then
-					for i = 2, #menuList do
-						wipe(menuList[i])
-					end
-				end
-
-				local numGameAccounts = BNGetNumFriendGameAccounts(self.data[1])
-				local lastGameAccountID, lastGameAccountGUID
-				if numGameAccounts > 0 then
-					for i = 1, numGameAccounts do
-						local _, charName, client, _, _, _, _, class, _, _, _, _, _, _, _, bnetIDGameAccount, _, _, _, guid = BNGetFriendGameAccountInfo(self.data[1], i)
-						if client == BNET_CLIENT_WOW and CanCooperateWithGameAccount(bnetIDGameAccount) then
-							if not menuList[index] then menuList[index] = {} end
-							menuList[index].text = Core.HexRGB(Core.ClassColor(DB.ClassList[class]))..charName
-							menuList[index].notCheckable = true
-							menuList[index].arg1 = bnetIDGameAccount
-							menuList[index].arg2 = guid
-							menuList[index].func = inviteFunc
-							lastGameAccountID = bnetIDGameAccount
-							lastGameAccountGUID = guid
-
-							index = index + 1
-						end
-					end
-				end
-
-				if index == 2 then return end
-				if index == 3 then
-					FriendsFrame_InviteOrRequestToJoin(lastGameAccountGUID, lastGameAccountID)
-				else
-					EasyMenu(menuList, Core.EasyMenu, self, 0, 0, "MENU", 1)
-				end
-			else
-				InviteToGroup(self.data[1])
+	local row = self.data
+	if not row then return end
+	if self.isBNet then
+		local account = currentAccount(row)
+		if not account then return end
+		if btn == "LeftButton" and IsAltKeyDown() then
+			-- Let FriendsFrame choose the eligible account or show its travel-pass menu.
+			local count = C_BattleNet.GetFriendNumGameAccounts(row.index)
+			for i = 1, count do
+				local game = C_BattleNet.GetFriendGameAccountInfo(row.index, i)
+				if not readable(game) or hasanysecretvalues(game.playerGuid, game.gameAccountID, game.factionName,
+					game.classID, game.hasRealmInfo, game.clientProgram, game.wowProjectID, game.isInCurrentRegion,
+					game.realmID, game.characterName, game.realmName, game.characterLevel, game.className,
+					game.raceName, game.subIcon) then return end
+				if not game.clientProgram or (game.clientProgram == BNET_CLIENT_WOW and
+					(not game.characterName or not game.characterLevel or not game.gameAccountID)) then return end
 			end
+			if count == 1 and hasanysecretvalues(account.gameAccountInfo.playerGuid, account.gameAccountInfo.gameAccountID) then return end
+			if count > 0 and CanGroupWithAccount(row.id) then FriendsFrame_BattlenetInviteByIndex(row.index) end
+		elseif btn == "RightButton" and public(account.accountName) and account.accountName ~= "" then
+			ChatFrameUtil.SendBNetTell(account.accountName)
 		end
-	else
-		if self.isBNet then
-			ChatFrame_SendBNetTell(self.data[2])
-		else
-			ChatFrame_SendTell(self.data[1], SELECTED_DOCK_FRAME)
+	elseif row.target and row.target ~= "" then
+		if btn == "LeftButton" and IsAltKeyDown() then
+			C_PartyInfo.InviteUnit(row.target)
+		elseif btn == "RightButton" then
+			ChatFrameUtil.SendTell(row.target, SELECTED_DOCK_FRAME)
 		end
 	end
 end
 
+local function addGame(game, name)
+	local client = public(game.clientProgram)
+	local icon = BNet_GetClientEmbeddedAtlas(client, 16)
+	local area = public(game.richPresence)
+	if client == BNET_CLIENT_WOW then
+		local faction = public(game.factionName)
+		if faction == "Alliance" or faction == "Horde" then
+			icon = "|TInterface\\FriendsFrame\\PlusManz-"..faction..":16:|t"
+		end
+		local realm = public(game.realmName)
+		local suffix = realm and realm ~= "" and realm ~= DB.MyRealm and "-"..realm or ""
+		local class = public(game.classFilename) or DB.ClassList[public(game.className)]
+		GameTooltip:AddLine(format("%s%s %s%s%s", icon, public(game.characterLevel) or "",
+			Core.HexRGB(Core:ClassColor(class)), label(game.characterName), suffix))
+		if public(game.wowProjectID) == WOW_PROJECT_ID then
+			area = label(game.areaName)
+		else
+			area = "*"..label(area)
+		end
+	else
+		GameTooltip:AddLine("|cffffffff"..icon..name)
+	end
+	if area and area ~= "" then GameTooltip:AddLine(inactiveZone..area) end
+end
+
 local function buttonOnEnter(self)
+	local row = self.data
+	if not row then return end
 	GameTooltip:SetOwner(self, "ANCHOR_NONE")
 	GameTooltip:SetPoint("TOPLEFT", infoFrame, "TOPRIGHT", 5, 0)
 	GameTooltip:ClearLines()
 	if self.isBNet then
 		GameTooltip:AddLine(L["BN"], 0,.6,1)
 		GameTooltip:AddLine(" ")
-
-		local index, accountName, _, _, _, _, _, _, _, _, note, broadcastText, broadcastTime = unpack(self.data)
-		local numGameAccounts = BNGetNumFriendGameAccounts(index)
-		for i = 1, numGameAccounts do
-			local _, charName, client, realmName, _, faction, _, class, _, zoneName, level, gameText, _, _, _, _, _, _, _, _, wowProjectID = BNGetFriendGameAccountInfo(index, i)
-			local clientString = BNet_GetClientEmbeddedAtlas(client, 16)
-			if client == BNET_CLIENT_WOW then
-				realmName = (DB.MyRealm == realmName or realmName == "") and "" or "-"..realmName
-
-				-- Get realm name from gameText
-				if wowProjectID == WOW_PROJECT_MAINLINE then
-					local zone, realm = strmatch(gameText, "(.-)%s%-%s(.+)")
-					if realm then
-						gameText, realmName = zone, "-"..realm
-					end
-				elseif wowProjectID == WOW_PROJECT_60 then
-					gameText = zoneName
-				end
-
-				class = DB.ClassList[class]
-				local classColor = Core.HexRGB(Core.ClassColor(class))
-				if faction == "Horde" then
-					clientString = "|TInterface\\FriendsFrame\\PlusManz-Horde:16:|t"
-				elseif faction == "Alliance" then
-					clientString = "|TInterface\\FriendsFrame\\PlusManz-Alliance:16:|t"
-				end
-				GameTooltip:AddLine(format("%s%s %s%s%s", clientString, level, classColor, charName, realmName))
-
-				if wowProjectID ~= WOW_PROJECT_ID then zoneName = "*"..gameText end
-				GameTooltip:AddLine(format("%s%s", inactiveZone, zoneName))
-			else
-				GameTooltip:AddLine(format("|cffffffff%s%s", clientString, accountName))
-				if gameText ~= "" then
-					GameTooltip:AddLine(format("%s%s", inactiveZone, gameText))
+		local account = currentAccount(row)
+		if account then
+			local shown = false
+			for i = 1, C_BattleNet.GetFriendNumGameAccounts(row.index) do
+				local game = C_BattleNet.GetFriendGameAccountInfo(row.index, i)
+				if readable(game) and public(game.isOnline) then
+					addGame(game, row.name)
+					shown = true
 				end
 			end
-		end
-
-		if note and note ~= "" then
-			GameTooltip:AddLine(" ")
-			GameTooltip:AddLine(format(noteString, note), 1,.8,0)
-		end
-
-		if broadcastText and broadcastText ~= "" then
-			GameTooltip:AddLine(" ")
-			GameTooltip:AddLine(format(broadcastString, broadcastText, FriendsFrame_GetLastOnline(broadcastTime)), .3,.6,.8, 1)
+			if not shown then addGame(account.gameAccountInfo, row.name) end
 		end
 	else
 		GameTooltip:AddLine(L["WoW"], 1,.8,0)
 		GameTooltip:AddLine(" ")
-		local name, level, class, area, _, note = unpack(self.data)
-		local classColor = Core.HexRGB(Core.ClassColor(class))
-		GameTooltip:AddLine(format("%s %s%s", level, classColor, name))
-		GameTooltip:AddLine(format("%s%s", inactiveZone, area))
-
-		if note and note ~= "" then
-			GameTooltip:AddLine(" ")
-			GameTooltip:AddLine(format(noteString, note), 1,.8,0)
-		end
+		GameTooltip:AddLine(format("%s %s%s", row.level or "", Core.HexRGB(Core:ClassColor(row.class)), row.name))
+		GameTooltip:AddLine(inactiveZone..row.area)
+	end
+	if row.note and row.note ~= "" then
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine(format(noteString, row.note), 1,.8,0)
+	end
+	if row.broadcast and row.broadcast ~= "" then
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine(format(broadcastString, row.broadcast, row.time and FriendsFrame_GetLastOnline(row.time) or UNKNOWN), .3,.6,.8, 1)
 	end
 	GameTooltip:Show()
 end
@@ -348,47 +304,27 @@ end
 
 function INFO:FriendsPanel_UpdateButton(button)
 	local index = button.index
-	local onlineFriends = INFO.onlineFriends
-
-	if index <= onlineFriends then
-		local name, level, class, area, status = unpack(friendTable[index])
-		button.status:SetTexture(status)
-		local zoneColor = GetRealZoneText() == area and activeZone or inactiveZone
-		local levelColor = Core.HexRGB(GetQuestDifficultyColor(level))
-		local classColor = DB.ClassColors[class] or levelColor
-		button.name:SetText(format("%s%s|r %s%s", levelColor, level, Core.HexRGB(classColor), name))
-		button.zone:SetText(format("%s%s", zoneColor, area))
-		C_Texture.SetTitleIconTexture(button.gameIcon, BNET_CLIENT_WOW, Enum.TitleIconVersion.Medium)
-		--button.gameIcon:SetAtlas(BNet_GetBattlenetClientAtlas(BNET_CLIENT_WOW))
-
-		button.isBNet = nil
-		button.data = friendTable[index]
-	else
-		local bnetIndex = index-onlineFriends
-		local _, accountName, charName, factionName, client, _, status, class, _, infoText = unpack(bnetTable[bnetIndex])
-
-		button.status:SetTexture(status)
-		local zoneColor = inactiveZone
-		local name = inactiveZone..charName
-		if client == BNET_CLIENT_WOW then
-			local color = DB.ClassColors[class] or GetQuestDifficultyColor(1)
-			name =Core.HexRGB(color)..charName
-			zoneColor = GetRealZoneText() == infoText and activeZone or inactiveZone
-		end
-		button.name:SetText(format("%s%s|r (%s|r)", DB.InfoColor, accountName, name))
-		button.zone:SetText(format("%s%s", zoneColor, infoText))
-		if client == CLIENT_WOW_DIFF then
-			C_Texture.SetTitleIconTexture(button.gameIcon, BNET_CLIENT_WOW, Enum.TitleIconVersion.Medium)
-			--button.gameIcon:SetAtlas(BNet_GetBattlenetClientAtlas(BNET_CLIENT_WOW))
-		elseif client == BNET_CLIENT_WOW then
-			button.gameIcon:SetTexture("Interface\\FriendsFrame\\PlusManz-"..factionName)
+	local isBNet = index > #friendTable
+	local row = isBNet and bnetTable[index-#friendTable] or friendTable[index]
+	button.data, button.isBNet = row, isBNet
+	button.status:SetTexture(row.status)
+	local zoneColor = (not isBNet or row.same) and GetRealZoneText() == row.area and activeZone or inactiveZone
+	button.zone:SetText(zoneColor..row.area)
+	local classColor = Core.HexRGB(Core:ClassColor(row.class))
+	if isBNet then
+		local name = (row.same and classColor or inactiveZone)..row.character
+		button.name:SetText(format("%s%s|r (%s|r)", DB.InfoColor, row.name, name))
+		if row.same and (row.faction == "Alliance" or row.faction == "Horde") then
+			button.gameIcon:SetTexture("Interface\\FriendsFrame\\PlusManz-"..row.faction)
+		elseif row.client and row.client ~= "" then
+			C_Texture.SetTitleIconTexture(button.gameIcon, row.client, Enum.TitleIconVersion.Medium, row.subIcon)
 		else
-			C_Texture.SetTitleIconTexture(button.gameIcon, client, Enum.TitleIconVersion.Medium)
-			--button.gameIcon:SetAtlas(BNet_GetBattlenetClientAtlas(client))
+			button.gameIcon:SetAtlas(BNet_GetBattlenetClientAtlas())
 		end
-
-		button.isBNet = true
-		button.data = bnetTable[bnetIndex]
+	else
+		local levelColor = row.level and Core.HexRGB(GetQuestDifficultyColor(row.level)) or ""
+		button.name:SetText(format("%s%s|r %s%s", levelColor, row.level or "", classColor, row.name))
+		C_Texture.SetTitleIconTexture(button.gameIcon, BNET_CLIENT_WOW, Enum.TitleIconVersion.Medium)
 	end
 end
 
@@ -397,11 +333,12 @@ function INFO:FriendsPanel_Update()
 	local usedHeight = 0
 	local buttons = scrollFrame.buttons
 	local height = scrollFrame.buttonHeight
-	local numFriendButtons = INFO.totalOnline
+	local numFriendButtons = #friendTable + #bnetTable
 	local offset = HybridScrollFrame_GetOffset(scrollFrame)
 
 	for i = 1, #buttons do
 		local button = buttons[i]
+		if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
 		local index = offset + i
 		if index <= numFriendButtons then
 			button.index = index
@@ -409,7 +346,7 @@ function INFO:FriendsPanel_Update()
 			usedHeight = usedHeight + height
 			button:Show()
 		else
-			button.index = nil
+			button.index, button.data, button.isBNet = nil, nil, nil
 			button:Hide()
 		end
 	end
@@ -428,71 +365,46 @@ function INFO:FriendsPanel_OnMouseWheel(delta)
 end
 
 function INFO:FriendsPanel_Refresh()
-	local numFriends = C_FriendList_GetNumFriends()
-	local onlineFriends = C_FriendList_GetNumOnlineFriends()
 	local numBNet, onlineBNet = BNGetNumFriends()
-	local totalOnline = onlineFriends + onlineBNet
-	local totalFriends = numFriends + numBNet
-
-	INFO.numFriends = numFriends
-	INFO.onlineFriends = onlineFriends
+	local legacy = C_FriendList.IsLegacyFriendSystemEnabled()
+	INFO.numFriends = legacy and C_FriendList.GetNumFriends() or 0
 	INFO.numBNet = numBNet
-	INFO.onlineBNet = onlineBNet
-	INFO.totalOnline = totalOnline
-	INFO.totalFriends = totalFriends
+	INFO.totalOnline = (legacy and C_FriendList.GetNumOnlineFriends() or 0) + onlineBNet
+	INFO.totalFriends = INFO.numFriends + numBNet
+	INFO.text:SetText(format("%s: "..DB.MyColor.."%d", FRIENDS, INFO.totalOnline))
 end
 
 INFO.eventList = {
-	"BN_FRIEND_ACCOUNT_ONLINE",
-	"BN_FRIEND_ACCOUNT_OFFLINE",
-	"BN_FRIEND_INFO_CHANGED",
-	"FRIENDLIST_UPDATE",
-	"PLAYER_ENTERING_WORLD",
-	"CHAT_MSG_SYSTEM",
+	"BN_CONNECTED", "BN_DISCONNECTED", "BN_FRIEND_LIST_SIZE_CHANGED",
+	"BN_FRIEND_INFO_CHANGED", "FRIENDLIST_UPDATE", "PLAYER_ENTERING_WORLD",
 }
 
-INFO.onEvent = function(self, event, arg1)
-	if event == "CHAT_MSG_SYSTEM" then
-		if not strfind(arg1, onlineString) and not strfind(arg1, offlineString) then return end
-	end
-
-	INFO:FriendsPanel_Refresh()
-	self.text:SetText(format("%s: "..DB.MyColor.."%d", FRIENDS, INFO.totalOnline))
-
-	updateRequest = false
-	if infoFrame and infoFrame:IsShown() then
-		INFO:onEnter()
+INFO.onEvent = function(self)
+	if (infoFrame and infoFrame:IsShown()) or (GameTooltip:IsShown() and GameTooltip:IsOwned(self)) then
+		self:onEnter()
+	else
+		self:FriendsPanel_Refresh()
 	end
 end
 
 INFO.onEnter = function(self)
-	local thisTime = GetTime()
-	if not prevTime or (thisTime-prevTime > 5) then
-		INFO:FriendsPanel_Refresh()
-		prevTime = thisTime
-	end
-
-	local numFriends = INFO.numFriends
-	local numBNet = INFO.numBNet
-	local totalOnline = INFO.totalOnline
-	local totalFriends = INFO.totalFriends
-
-	if totalOnline == 0 then
+	self:FriendsPanel_Refresh()
+	local totalOnline, totalFriends = INFO.totalOnline, INFO.totalFriends
+	BuildFriendTable(INFO.numFriends)
+	BuildBNetTable(INFO.numBNet)
+	if #friendTable + #bnetTable == 0 then
+		if infoFrame then infoFrame:Hide() end
 		GameTooltip:SetOwner(self, "ANCHOR_NONE")
 		GameTooltip:SetPoint("TOPLEFT", UIParent, 15, -30)
 		GameTooltip:ClearLines()
 		GameTooltip:AddDoubleLine(FRIENDS_LIST, format("%s: %s/%s", GUILD_ONLINE_LABEL, totalOnline, totalFriends), 0,.6,1, 0,.6,1)
 		GameTooltip:AddLine(" ")
-		GameTooltip:AddLine(L["No Online"], 1,1,1)
+		GameTooltip:AddLine(totalOnline == 0 and L["No Online"] or UNKNOWN, 1,1,1)
 		GameTooltip:Show()
 		return
 	end
 
-	if not updateRequest then
-		if numFriends > 0 then BuildFriendTable(numFriends) end
-		if numBNet > 0 then BuildBNetTable(numBNet) end
-		updateRequest = true
-	end
+	if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 
 	if LauringUIGuildInfobar and LauringUIGuildInfobar:IsShown() then
 		LauringUIGuildInfobar:Hide()
@@ -503,15 +415,10 @@ INFO.onEnter = function(self)
 	infoFrame.friendCountText:SetText(format("%s: %s/%s", GUILD_ONLINE_LABEL, totalOnline, totalFriends))
 end
 
-local function delayLeave()
-	if MouseIsOver(infoFrame) then return end
-	infoFrame:Hide()
-end
-
 INFO.onLeave = function()
 	GameTooltip:Hide()
 	if not infoFrame then return end
-	C_Timer_After(.1, delayLeave)
+	C_Timer.After(.1, delayLeave)
 end
 
 INFO.onMouseUp = function(_, btn)
@@ -519,5 +426,5 @@ INFO.onMouseUp = function(_, btn)
 
 	if btn ~= "LeftButton" then return end
 	if infoFrame then infoFrame:Hide() end
-	Core:ToggleFriends(1)
+	ToggleFriendsPanel()
 end
