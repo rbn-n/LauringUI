@@ -19,13 +19,13 @@ local function StyleAllocated(element)
 	end
 end
 
-Core:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED", function()
+local function OnRestrictionChanged()
 	if next(pending) then
 		C_Timer.After(0, function()
 			for element in pairs(pending) do StyleAllocated(element) end
 		end)
 	end
-end)
+end
 
 local function StyleButton(element, button, options)
 	UF:StyleAuraIcon(button, element.encounter)
@@ -110,7 +110,12 @@ function UF:SetRaidAuraGroup(row, index, filter, rules, limit, spacing, flash)
 	end
 end
 
+local listening
 function UF:CreateRaidIndicators(frame)
+	if not listening then
+		Core:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED", OnRestrictionChanged)
+		listening = true
+	end
 	frame.encounterRow = UF:CreateRaidAuraRow(frame, "BOTTOM", 0, 2, 5)
 	frame.encounterRow.encounter = true
 	frame.encounterRow.showDuration = true

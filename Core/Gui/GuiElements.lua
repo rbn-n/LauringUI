@@ -471,6 +471,8 @@ local function CheckUIOption(key, value, newValue)
 	else
 		if newValue ~= nil then
 			Config.DB[key][value] = newValue
+			local alias = G.ProfileAliases[key] and G.ProfileAliases[key][value]
+			if alias and Config.DB[key][alias] ~= nil then Config.DB[key][alias] = newValue end
 		else
 			return Config.DB[key][value]
 		end

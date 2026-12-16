@@ -34,5 +34,3 @@ function UF:ReskinMirrorBars()
 	end
 	container:Layout()
 end
-
-EventUtil.ContinueOnAddOnLoaded("Blizzard_MirrorTimer", UF.ReskinMirrorBars)

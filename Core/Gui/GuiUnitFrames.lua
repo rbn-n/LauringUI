@@ -25,8 +25,8 @@ function G:SetUnitFrameSize(frame, UF)
 		end
 	else
 		if not frame:IsElementEnabled("Power") then
-			UF:CreatePowerBar(frame)
-			UF:CreatePowerText(frame)
+			if not frame.Power then UF:CreatePowerBar(frame) end
+			if not frame.powerText and Config.DB.UFs[unit.."MPTag"] then UF:CreatePowerText(frame) end
 			frame:EnableElement("Power")
 			frame.Power:ForceUpdate()
 			if frame.powerText then frame.powerText:Show() end
@@ -60,7 +60,7 @@ local function SetupUnitFrame(guiPage)
 			UF:UpdateFrameHealthTag(mainFrame)
 			UF:UpdateFramePowerTag(mainFrame)
 		end
-		UF:UpdateFrameNameVisibility(_G.oUF_Player)
+		if _G.oUF_Player then UF:UpdateFrameNameVisibility(_G.oUF_Player) end
 		UF:UpdateUFAuras()
 	end
 
@@ -79,7 +79,7 @@ local function SetupUnitFrame(guiPage)
 			G:SetUnitFrameSize(subFrame, UF)
 			UF:UpdateFrameHealthTag(subFrame)
 		end
-		UF:UpdateFrameNameVisibility(_G.oUF_Pet)
+		if _G.oUF_Pet then UF:UpdateFrameNameVisibility(_G.oUF_Pet) end
 	end
 
 	local function UpdateBossSize()

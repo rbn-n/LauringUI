@@ -24,16 +24,6 @@ StaticPopupDialogs["RESET_LAURINGUI"] = {
 	whileDead = 1,
 }
 
-StaticPopupDialogs["RESET_LAURINGUI_HELPINFO"] = {
-	text = L["Reset LauringUI Helpinfo"],
-	button1 = YES,
-	button2 = NO,
-	OnAccept = function()
-		wipe(LauringUIAccountDB["Help"])
-	end,
-	whileDead = 1,
-}
-
 StaticPopupDialogs["LAURINGUI_RESET_PROFILE"] = {
 	text = L["Reset current profile?"],
 	button1 = YES,

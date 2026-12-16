@@ -84,7 +84,7 @@ function UF:UpdateRaidTextScale()
 			if frame.powerText then frame.powerText:SetScale(scale) end
 			--UF:UpdateHealthBarColor(frame, true)
 			UF:UpdatePowerBarColor(frame, true)
-			UF.UpdateFrameNameTag(frame)
+			UF:UpdateFrameNameTag(frame)
 			frame.disableTooltip = Config.DB["UFs"]["HideTip"]
 		end
 	end

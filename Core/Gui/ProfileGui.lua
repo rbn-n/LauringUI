@@ -234,12 +234,6 @@ function G:CreateProfileGUI(parent)
 		StaticPopup_Show("RESET_LAURINGUI")
 	end)
 
-	local restore = Core.CreateButton(parent, 120, 24, L["Reset Help"])
-	restore:SetPoint("BOTTOM", reset, "TOP", 0, 2)
-	restore:SetScript("OnClick", function()
-		StaticPopup_Show("RESET_LAURINGUI_HELPINFO")
-	end)
-
 	local import = Core.CreateButton(parent, 120, 24, L["Import"])
 	import:SetPoint("BOTTOMLEFT", 10, 10)
 	import:SetScript("OnClick", function()
@@ -373,7 +367,7 @@ end
 -- Extra GUI dropdowns are built on demand, outside TabList.
 local choices = {
 	RaidDirection = 8, PartyDirection = 4, PartyPetDirection = 8,
-	PartyPetVisability = 3, InstanceAuraDispellType = 3,
+	PartyPetVisability = 3, InstanceAuraDispellType = 3, CustomInstanceAuraDispellType = 3,
 }
 
 local function settingNumber(group, key, value)
@@ -557,6 +551,11 @@ local function parseProfile(text, validateOnly)
 		else
 			if not G.DefaultSettings[group] then return end
 			if group == "Infobar" then key = aliases[key] or key end
+			if G.ProfileAliases[group] then
+				for canonical, alias in pairs(G.ProfileAliases[group]) do
+					if key == alias then key = canonical end
+				end
+			end
 			if group == "Mover" then key = id(key) or key end
 			changes[group] = changes[group] or {}
 			if changes[group][key] ~= nil then return end
@@ -577,6 +576,11 @@ local function parseProfile(text, validateOnly)
 	local candidate = CopyTable(G.DefaultSettings)
 	for group, values in pairs(changes) do
 		for key, value in pairs(values) do candidate[group][key] = value end
+	end
+	for group, names in pairs(G.ProfileAliases) do
+		for key, alias in pairs(names) do
+			if Config.DB[group][alias] ~= nil then candidate[group][alias] = candidate[group][key] end
+		end
 	end
 	-- Account lists merge, unlike the default-backed per-profile lists.
 	local shared = {}

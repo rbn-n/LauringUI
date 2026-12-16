@@ -117,7 +117,7 @@ function UF:UpdateTextScale()
 			end
 			--UF:UpdateHealthBarColor(frame, true)
 			UF:UpdatePowerBarColor(frame, true)
-			UF.UpdateFrameNameTag(frame)
+			UF:UpdateFrameNameTag(frame)
 		end
 	end
 end

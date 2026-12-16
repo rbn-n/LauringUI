@@ -643,7 +643,6 @@ local options = {
 	{3, "UFs", "BlizzardDebuffSize", L["BlizzardDebuffSize"].."*", true, {5, 30, 1}, UpdateRaidAurasOptions, nil, nil, true},
 	{1, "UFs", "BlizzardDebuffClickThrough", L["BlizzardDebuffClickThrough"].."*", nil, nil, UpdateRaidAurasOptions, L["ClickThroughTip"]},
 	{},--blank
-	{4, "UFs", "CustomInstanceAuraDispellType", L["Dispellable"].."*", nil, {L["Always"], L["Filter"], DISABLE}, UpdateRaidAurasOptions, L["DispellTypeTip"]},
 	{1, "UFs", "ShowCustomInstanceAuras", G.HeaderTag..L["Custom Instance Auras"].."*", nil, SetupRaidDebuffsFunc, UpdateRaidAurasOptions, L["CustomInstanceAurasTip"]},
 	{3, "UFs", "CustomInstanceAuraSize", L["CustomInstanceAuraSize"].."*", true, {.8, 2, .1}, UpdateRaidAurasOptions, nil, nil, true},
 	{1, "UFs", "CustomInstanceAuraClickThrough", L["Custom InstanceAuras ClickThrough"].."*", nil, nil, UpdateRaidAurasOptions, L["ClickThroughTip"]},
@@ -653,7 +652,7 @@ local options = {
     {},--blank
     {4, "UFs", "ShowRoleMode", L["ShowRoleMode"], nil, {ALL, DISABLE, L["HideDPSRole"]}},
     {3, "UFs", "RaidTextScale", L["UFTextScale"].."*", true, {.8, 1.5, .05}, UpdateRaidTextScale},
-    {1, "UFs", "ShowSolo", L["ShowSolo"].."*", nil, nil, UpdateAllHeaders, L["ShowSoloTip"]},
+    {1, "UFs", "ShowGroupSolo", L["ShowSolo"].."*", nil, nil, UpdateAllHeaders, L["ShowSoloTip"]},
     {1, "UFs", "SmartRaid", G.HeaderTag..L["SmartRaid"].."*", true, nil, UpdateAllHeaders, L["SmartRaidTip"]},
     {1, "UFs", "TeamIndex", L["RaidFrame TeamIndex"].."*", nil, nil, UpdateTeamIndex},
     {1, "UFs", "HideTip", L["HideTooltip"].."*", true, nil, UpdateRaidTextScale, L["HideTooltipTip"]},

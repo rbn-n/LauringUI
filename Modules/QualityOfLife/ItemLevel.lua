@@ -7,6 +7,7 @@ local UnitGUID, GetItemInfo = UnitGUID, C_Item.GetItemInfo
 local GetContainerItemLink = C_Container.GetContainerItemLink
 local GetInventoryItemLink = GetInventoryItemLink
 local GetTradePlayerItemLink, GetTradeTargetItemLink = GetTradePlayerItemLink, GetTradeTargetItemLink
+local showLevels, showQuality
 
 local inspectSlots = {
 	"Head",
@@ -82,9 +83,6 @@ function QoL:CreateItemString(frame, strType)
             local iconY = index > 15 and 20 or 2
             slotFrame["textureIcon"..i] = QoL:CreateItemTexture(slotFrame, relF, iconX, iconY)
         end
-
-        QoL.CreateColorBorder(slotFrame)
-
 	end
 
 	frame.fontCreated = true
@@ -99,36 +97,38 @@ function QoL:ItemBorderSetColor(slotFrame, r, g, b)
 	end
 end
 
-local function GetSlotInfo(unit, index)
-	local link = GetInventoryItemLink(unit, index)
-	if issecretvalue(link) or not link then return end
-	local quality = select(3, GetItemInfo(link))
-	return C_Item.GetDetailedItemLevelInfo(link), quality
-end
-
 function QoL:ItemLevel_SetupLevel(frame, strType, unit)
 	if not UnitExists(unit) then return end
 
-	QoL:CreateItemString(frame, strType)
+	if showLevels then QoL:CreateItemString(frame, strType) end
 
 	for index, slot in pairs(inspectSlots) do
 		local slotFrame = _G[strType..slot.."Slot"]
-		slotFrame.iLvlText:SetText("")
-		slotFrame.enchantText:SetText("")
-		for i = 1, 5 do
-			local texture = slotFrame["textureIcon"..i]
-			texture:SetTexture(nil)
-			texture.bg:Hide()
+		local quality = GetInventoryItemQuality(unit, index)
+		local color = not issecretvalue(quality) and DB.QualityColors[quality]
+		if showQuality then
+			if not slotFrame.colorBG then QoL.CreateColorBorder(slotFrame) end
+			if color then
+				QoL:ItemBorderSetColor(slotFrame, color.r, color.g, color.b)
+			else
+				QoL:ItemBorderSetColor(slotFrame, 0, 0, 0)
+			end
 		end
-		QoL:ItemBorderSetColor(slotFrame, 0, 0, 0)
-
-		local level, quality = GetSlotInfo(unit, index)
-		local color = DB.QualityColors[quality]
-		if color then
-			QoL:ItemBorderSetColor(slotFrame, color.r, color.g, color.b)
-			if level and level > 1 and quality > 1 then
-				slotFrame.iLvlText:SetText(level)
-				slotFrame.iLvlText:SetTextColor(color.r, color.g, color.b)
+		if showLevels then
+			slotFrame.iLvlText:SetText("")
+			slotFrame.enchantText:SetText("")
+			for i = 1, 5 do
+				local texture = slotFrame["textureIcon"..i]
+				texture:SetTexture(nil)
+				texture.bg:Hide()
+			end
+			if color and quality > 1 then
+				local link = GetInventoryItemLink(unit, index)
+				local level = not issecretvalue(link) and link and C_Item.GetDetailedItemLevelInfo(link)
+				if not issecretvalue(level) and level and level > 1 then
+					slotFrame.iLvlText:SetText(level)
+					slotFrame.iLvlText:SetTextColor(color.r, color.g, color.b)
+				end
 			end
 		end
 	end
@@ -359,7 +359,9 @@ function QoL:ItemLevel_FlyoutSetup()
 end
 
 function QoL:ShowItemLevel()
-	if not Config.DB["QoL"]["ShowItemLevel"] or QoL.itemLevelInitialized then return end
+	if QoL.itemLevelInitialized then return end
+	showLevels, showQuality = Config.DB.QoL.ShowItemLevel, Config.DB.QoL.ShowItemQuality
+	if not showLevels and not showQuality then return end
 	QoL.itemLevelInitialized = true
 
 	EventUtil.ContinueOnAddOnLoaded("Blizzard_UIPanels_Game", function()
@@ -370,18 +372,22 @@ function QoL:ShowItemLevel()
 		Core:RegisterEvent("PLAYER_EQUIPMENT_CHANGED", refreshPlayer)
 		Core:RegisterEvent("ITEM_DATA_LOAD_RESULT", refreshPlayer)
 		refreshPlayer()
+		if not showLevels then return end
 		hooksecurefunc("MerchantFrameItem_UpdateQuality", QoL.ItemLevel_UpdateMerchant)
 		hooksecurefunc("TradeFrame_UpdatePlayerItem", QoL.ItemLevel_UpdateTradePlayer)
 		hooksecurefunc("TradeFrame_UpdateTargetItem", QoL.ItemLevel_UpdateTradeTarget)
 	end)
 
 	EventUtil.ContinueOnAddOnLoaded("Blizzard_InspectUI", function()
-		QoL.InspectILvl = Core.CreateFS(InspectPaperDollFrame, 15)
-		QoL.InspectILvl:ClearAllPoints()
-		QoL.InspectILvl:SetPoint("TOP", InspectLevelText, "BOTTOM", 0, -4)
+		if showLevels then
+			QoL.InspectILvl = Core.CreateFS(InspectPaperDollFrame, 15)
+			QoL.InspectILvl:ClearAllPoints()
+			QoL.InspectILvl:SetPoint("TOP", InspectLevelText, "BOTTOM", 0, -4)
+		end
 		InspectFrame:HookScript("OnShow", UpdateInspect)
 		Core:RegisterEvent("INSPECT_READY", function(_, guid)
-			if not issecretvalue(guid) and InspectFrame.unit and scrubsecretvalues(UnitGUID(InspectFrame.unit)) == guid then UpdateInspect() end
+			local unit = InspectFrame.unit
+			if not hasanysecretvalues(guid, unit) and unit and scrubsecretvalues(UnitGUID(unit)) == guid then UpdateInspect() end
 		end)
 		Core:RegisterEvent("UNIT_INVENTORY_CHANGED", function(_, unit)
 			if not hasanysecretvalues(unit, InspectFrame.unit) and unit == InspectFrame.unit then UpdateInspect() end

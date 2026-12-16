@@ -314,10 +314,6 @@ local function NameplateUnitFilter(parent)
 	end
 end
 
-local function UpdatePowerUnitList()
-	Core:GetModule("Nameplates"):CreatePowerUnitTable()
-end
-
 local function SetupNameplateSize(parent)
 	local guiName = "LauringUI_PlateSizeSetup"
 	local exatraGuis = G:ToggleExtraGUI(guiName)
@@ -456,8 +452,8 @@ local function UpdatePlateCVars()
 	Core:GetModule("Nameplates"):UpdateCVars()
 end
 
-local function RefreshPlateByEvents()
-	Core:GetModule("Nameplates"):RefreshPlateByEvents()
+local function RefreshByEvents()
+	Core:GetModule("Nameplates"):RefreshByEvents()
 end
 
 local function RefreshNameplates()
@@ -507,13 +503,13 @@ local options = {
 		{},--blank
 		{1, "Nameplates", "FriendlyCC", L["Friendly CC"].."*"},
 		{1, "Nameplates", "HostileCC", L["Hostile CC"].."*", true},
-		{1, "Nameplates", "UnitTargeted", L["Show TargetedBy"].."*", nil, nil, RefreshPlateByEvents, L["TargetedByTip"]},
+		{1, "Nameplates", "UnitTargeted", L["Show TargetedBy"].."*", nil, nil, RefreshByEvents, L["TargetedByTip"]},
 		{1, "Nameplates", "CastTarget", L["PlateCastTarget"].."*", true, nil, nil, L["PlateCastTargetTip"]},
 		{1, "Nameplates", "ClampTarget", L["ClampTargetPlate"].."*", nil, nil, UpdatePlateCVars, L["ClampTargetPlateTip"]},
 		{1, "Nameplates", "QuestIndicator", L["QuestIndicator"], true, nil, nil, L["QuestIndicatorAddOns"]},
 		{1, "Nameplates", "BlockDBM", L["BlockDBM"], nil, nil, nil, L["BlockDBMTip"]},
 		{1, "Nameplates", "Interruptor", L["ShowInterruptor"].."*", true},
-		{1, "Nameplates", "TarName", L["TarName"].."*"},
+		{1, "Nameplates", "TargetName", L["TarName"].."*", nil, nil, RefreshNameplates},
 		{},--blank
 		{1, "Nameplates", "ColoredTarget", G.HeaderTag..L["ColoredTarget"].."*", nil, nil, nil, L["ColoredTargetTip"]},
 		{1, "Nameplates", "ColoredFocus", G.HeaderTag..L["ColoredFocus"].."*", true, nil, nil, L["ColoredFocusTip"]},

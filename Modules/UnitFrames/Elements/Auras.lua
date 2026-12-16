@@ -135,11 +135,17 @@ end
 local function ApplyPendingStyles()
 	for element in pairs(pendingStyles) do Restyle(element) end
 end
-Core:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED", function()
+local function OnRestrictionChanged()
 	if next(pendingStyles) then C_Timer.After(0, ApplyPendingStyles) end
-end)
+end
 
+local listening
 local function CreateElement(frame, plate)
+	-- Shared with nameplates even when custom unit frames are disabled.
+	if not listening then
+		Core:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED", OnRestrictionChanged)
+		listening = true
+	end
 	local element = frame:CreateAurasElement()
 	element.groups = {}
 	element.showCount = true

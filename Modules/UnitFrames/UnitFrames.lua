@@ -179,7 +179,7 @@ local function GetPartyVisibility()
 	if Config.DB["UFs"]["SmartRaid"] then
 		visibility = "[@raid6,noexists,group] show;hide"
 	end
-	if Config.DB["UFs"]["ShowSolo"] then
+	if Config.DB["UFs"]["ShowGroupSolo"] then
 		visibility = "[nogroup] show;"..visibility
 	end
 	return visibility
@@ -187,7 +187,8 @@ end
 
 local function GetRaidVisibility()
 	local visibility
-	if Config.DB["UFs"]["EnablePartyFrame"] then
+	-- Use the actual header until the next reload, even if its checkbox changed.
+	if UF.CreateAndUpdatePartyHeader then
 		if Config.DB["UFs"]["SmartRaid"] then
 			visibility = "[@raid6,exists] show;hide"
 		else
@@ -233,7 +234,7 @@ local function ResetHeaderPoints(header)
 end
 
 function UF:UpdateAllHeaders()
-	if not UF.headers then return end
+	if not UF.headers or InCombatLockdown() then return end
 
 	for _, header in pairs(UF.headers) do
 		if header.groupType == "party" then
@@ -251,7 +252,7 @@ function UF:UpdateAllHeaders()
 end
 
 function UF:SetupParty()
-    if not Config.DB["UFs"]["ShowParty"] then return end
+    if not Config.DB.UFs.EnablePartyFrame or not Config.DB.UFs.ShowParty then return end
 
     local partyMover
     local party
@@ -465,7 +466,6 @@ function UF:SetupRaid()
                 group.index = i
                 group.groupType = "raid"
                 tinsert(UF.headers, group)
-                RegisterStateDriver(group, "visibility", "show")
                 RegisterStateDriver(group, "visibility", GetRaidVisibility())
                 CreateTeamIndex(group)
 
@@ -523,7 +523,20 @@ function UF:SetupRaid()
     UF:UpdateRaidTeamIndex()
 end
 
+local function ResumeLogin()
+    Core:UnregisterEvent("PLAYER_REGEN_ENABLED", ResumeLogin)
+    UF:OnLogin()
+end
+
 function UF:OnLogin()
+    if self.initialized or not Config.DB.UFs.Enable then return end
+    if InCombatLockdown() then
+        Core:RegisterEvent("PLAYER_REGEN_ENABLED", ResumeLogin)
+        return
+    end
+    UF.initialized = true
+    EventUtil.ContinueOnAddOnLoaded("Blizzard_MirrorTimer", UF.ReskinMirrorBars)
+
     oUF:RegisterStyle("Player", CreatePlayer)
     oUF:RegisterStyle("Target", CreateTarget)
     oUF:RegisterStyle("ToT", CreateToT)
@@ -587,9 +600,11 @@ function UF:OnLogin()
     UF:ToggleUFClassPower()
     UF:ToggleAllAuras()
     UF:CheckPowerBars()
-    UF:UpdateRaidInfo()
-
     SetCVar("predictedHealth", 1)
+    -- SpawnHeader with showParty suppresses Blizzard's party frames in oUF.
+    -- Keep all group ownership changes behind the group-frame master switch.
+    if not Config.DB.UFs.EnableRaidFrame then return end
+    UF:UpdateRaidInfo()
     UF:UpdateCornerSpells()
     UF:UpdateRaidDebuffsBlack()
     Core:HideDefaultRaidFrame()

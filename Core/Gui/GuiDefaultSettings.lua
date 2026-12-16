@@ -462,6 +462,13 @@ G.AccountSettings = {
 }
 
 
+-- Older checkboxes wrote separate keys even when the canonical defaults existed.
+-- Keep those keys synchronized only for profiles that already contain them.
+G.ProfileAliases = {
+	UFs = {ShowGroupSolo = "ShowSolo"},
+	Nameplates = {TargetName = "TarName"},
+}
+
 local function InitialSettings(source, target)
 	for key, value in pairs(source) do
 		if target[key] == nil then
@@ -508,6 +515,12 @@ loader:SetScript("OnEvent", function(self, _, addon)
 	end
 
     InitialSettings(G.DefaultSettings, Config.DB)
+	for group, aliases in pairs(G.ProfileAliases) do
+		local settings = Config.DB[group]
+		for key, alias in pairs(aliases) do
+			if type(settings[alias]) == "boolean" then settings[key] = settings[alias] end
+		end
+	end
 
 	Core:SetupUIScale(true)
 

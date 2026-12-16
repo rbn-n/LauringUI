@@ -27,6 +27,7 @@ end
 
 -- Init
 function Nameplates:UpdateCVars()
+	if not Nameplates.initialized then return end
 	SetCVar("ClampTargetNameplateToScreen", Config.DB["Nameplates"]["ClampTarget"] and 1 or 0)
 	SetCVar("nameplateMaxDistance", Config.DB["Nameplates"]["PlateRange"])
 	SetCVar("namePlateMinScale", Config.DB["Nameplates"]["MinScale"])
@@ -793,6 +794,7 @@ local function UpdateSize(frame)
 		frame.healthValue:UpdateTag()
 	end
 	frame.nameText:UpdateTag()
+	frame.tarName:SetShown(frame.plateType ~= "NameOnly" and Config.DB.Nameplates.TargetName)
 end
 
 local function RefreshPlate(frame)
@@ -897,45 +899,45 @@ local function GetGroupUnit(index, maxGroups, isInRaid)
 	end
 end
 
-local function OnUnitTargetChanged()
-	if not isInInstance then return end
+local function UpdateTargetCount(frame)
+	local count = targetedList[frame.unitGUID]
+	frame.tarBy:SetText(count or "")
+	frame.tarByTex:SetShown(count ~= nil)
+end
 
+local function OnUnitTargetChanged()
 	wipe(targetedList)
 
 	local maxGroups = GetNumGroupMembers()
-	if maxGroups > 1 then
+	if Config.DB.Nameplates.UnitTargeted and IsInInstance() and maxGroups > 1 then
 		local isInRaid = IsInRaid()
 		for i = 1, maxGroups do
 			local member = GetGroupUnit(i, maxGroups, isInRaid)
 			local memberTarget = member.."target"
-			if not UnitIsDeadOrGhost(member) and UnitExists(memberTarget) then
+			local dead, exists = UnitIsDeadOrGhost(member), UnitExists(memberTarget)
+			if not hasanysecretvalues(dead, exists) and not dead and exists then
 				local unitGUID = scrubsecretvalues(UnitGUID(memberTarget))
-                if unitGUID then
-                    targetedList[unitGUID] = (targetedList[unitGUID] or 0) + 1
-                end
+				if unitGUID then
+					targetedList[unitGUID] = (targetedList[unitGUID] or 0) + 1
+				end
 			end
 		end
 	end
 
-	for nameplate in pairs(platesList) do
-		nameplate.tarBy:SetText(targetedList[nameplate.unitGUID] or "")
-		nameplate.tarByTex:SetShown(targetedList[nameplate.unitGUID])
+	for nameplate, active in pairs(platesList) do
+		if active then UpdateTargetCount(nameplate) end
 	end
 end
 
 function Nameplates:RefreshByEvents()
-	if Config.DB["Nameplates"]["UnitTargeted"] then
-		OnUnitTargetChanged()
-		Core:RegisterEvent("UNIT_TARGET", OnUnitTargetChanged)
-		Core:RegisterEvent("PLAYER_TARGET_CHANGED", OnUnitTargetChanged)
-	else
-		for nameplate in pairs(platesList) do
-			nameplate.tarBy:SetText("")
-			nameplate.tarByTex:Hide()
-		end
-		Core:UnregisterEvent("UNIT_TARGET", OnUnitTargetChanged)
-		Core:UnregisterEvent("PLAYER_TARGET_CHANGED", OnUnitTargetChanged)
-	end
+	if not self.initialized then return end
+	local update = Config.DB.Nameplates.UnitTargeted and Core.RegisterEvent or Core.UnregisterEvent
+	update(Core, "UNIT_TARGET", OnUnitTargetChanged)
+	update(Core, "PLAYER_TARGET_CHANGED", OnUnitTargetChanged)
+	update(Core, "GROUP_ROSTER_UPDATE", OnUnitTargetChanged)
+	update(Core, "PLAYER_ENTERING_WORLD", OnUnitTargetChanged)
+	update(Core, "ADDON_RESTRICTION_STATE_CHANGED", OnUnitTargetChanged)
+	OnUnitTargetChanged()
 end
 
 local function UpdateTargetClassPower(frame)
@@ -968,7 +970,7 @@ local function UpdatePlate(frame, unit)
 	Nameplates.UpdateTargetChange(frame, unit)
 	Nameplates.UpdateQuestIndicator(frame)
 	Nameplates.UpdateUnitClassify(frame, unit)
-	frame.tarName:SetShown(frame.plateType ~= "NameOnly" and Config.DB["Nameplates"]["TarName"])
+	frame.tarName:SetShown(frame.plateType ~= "NameOnly" and Config.DB.Nameplates.TargetName)
 end
 
 local function OnPlateTargeted(frame, _, unit)
@@ -987,6 +989,7 @@ local function OnPlateAdded(frame, event, unit)
 	end
 	frame.unitName = UnitName(unit)
 	frame.unitGUID = scrubsecretvalues(UnitGUID(unit))
+	UpdateTargetCount(frame)
 	frame.npcID = Core.GetNPCID(frame.unitGUID)
 	frame.isPlayer = UnitIsPlayer(unit)
 	Nameplates.UpdateMouseoverShown(frame)
@@ -1131,7 +1134,8 @@ function Nameplates:RefreshFilters()
 end
 
 function Nameplates:OnLogin()
-    if not Config.DB["Nameplates"]["Enable"] then return end
+    if self.initialized or not Config.DB["Nameplates"]["Enable"] then return end
+    self.initialized = true
 
     SetupCVars()
     BlockAddons()

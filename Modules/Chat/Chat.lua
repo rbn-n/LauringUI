@@ -67,9 +67,10 @@ local function WatchFrame(frame, frameToWatch)
 end
 
 function module:UpdateChatSize()
+	if not initialized then return end
 	for i = 1, NUM_CHAT_WINDOWS do
 		local frame = _G["ChatFrame"..i]
-		frame:SetSize(Config.DB.Chat.Width, Config.DB.Chat.Height)
+		if frame then frame:SetSize(Config.DB.Chat.Width, Config.DB.Chat.Height) end
 	end
 end
 
@@ -86,6 +87,7 @@ local function UpdateEditboxFont(editbox)
 end
 
 function module:ToggleEditBoxAnchor()
+	if not initialized then return end
 	for _, editBox in pairs(chatEditboxes) do
 		UpdateEditboxFont(editBox)
 	end
@@ -212,6 +214,7 @@ end
 
 local whisperList = {}
 function module:UpdateWhisperKeywords()
+	if not initialized then return end
 	Core.SplitList(whisperList, Config.DB["Chat"]["WhisperInviteKeywords"], true)
 end
 
@@ -373,7 +376,7 @@ local function ConfigureChatWindows()
 end
 
 function module:OnLogin()
-	if initialized then return end
+	if initialized or not Config.DB.Chat.Enable then return end
 	initialized = true
 	--ConfigureChatWindows()
 	self:ReskinChat()
